@@ -6,6 +6,14 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-11-25 (**mission « plateforme de stratégies » : Phase 0, audit seulement ; aucun changement de code**)
+
+Demande d'Exhorte (prompt maître « Transformation radicale de Trading OS ») : commencer exclusivement par la Phase 0. Fait : audit du code réel,
+analyse des écarts, architecture cible, plan de migration en lots L0–L19, revue des risques, analyse des six projets de référence (licences vérifiées
+par l'API GitHub), matrice des fonctionnalités, décisions D1–D16 — `docs/strategy-platform/00…07`. **Bloquant** : la mission contredit les ADR
+0001, 0002, 0005 et 0026 et touche 0041, 0044, 0045 (D1 à D7 à trancher). Constaté en lecture : `agentsConnected: 0` depuis le redémarrage de
+MetaTrader à 17:35 (Paris). Aucun test rejoué, aucun commit, aucun processus touché.
+
 ## 2026-11-22 (**poste réinstallé : code, base et environnement restaurés ; aucun changement de code**)
 
 Demande d'Exhorte : après la réinstallation, réparer Docker, les dépendances, l'environnement, MT5 et la connexion, et rendre le projet prêt. Aucun ordre, armement ni clic de cockpit de ma part ; l'application a été lancée ensuite (07:24, hors de cette session) : le pilote a rattaché la démo et le système est stable en `OBSERVE` (plafond du compte restauré = `OBSERVE`), 0 commande, 0 agent. Le pilote ré-attachait le compte alors que `launcher mt5 start` l'exige détaché (R16) : **traité ensuite** (ADR 0043, « Avancement » du 2026-11-22) — un détachement humain met le pilote en pause (avant d'agir, rendu si refusé), la santé expose `autopilot.active`, `mt5 start` a une porte `AUTOPILOT_PAUSED` ; tests écrits d'abord, verts ; jamais éprouvé sur un vrai MetaTrader ; le cœur en marche garde l'ancien code jusqu'à son redémarrage. pytest complet après correctif : **3 866 passés, 15 ignorés, 0 échec en 16 min 6 s** (3 855 avant).
