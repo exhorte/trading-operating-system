@@ -1,5 +1,7 @@
 # ADR 0045 — Spécialisation sur XAUUSD
 
+> **En partie SUPERSEDED le 2026-11-26 par l'ADR 0046** : moteur et code agnostiques de l'instrument ; XAUUSD reste le seul instrument *activé* en démo et en live. L'étape 2 (purge) est annulée.
+
 Date : 2026-11-22. Statut : **accepté — étape 1 construite, la purge reste à faire** — décidé par Exhorte : « supprimer toutes les informations relatives aux autres actifs, excepté le XAUUSD, de la plateforme et du projet : nous allons nous spécialiser sur le XAUUSD », précisé par ses choix : **« Purger tout le projet »** et, pour les seuils, **« les déduire comme le BTC »**. Amende les ADR 0043 (S01 sur BTCUSD) et 0036 (plusieurs environnements : les fournisseurs restent, un seul instrument).
 
 ## Décision

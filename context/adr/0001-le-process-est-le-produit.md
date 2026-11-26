@@ -1,5 +1,7 @@
 # ADR 0001 — Le process est le produit
 
+> **SUPERSEDED le 2026-11-26 par l'ADR 0046** (plateforme de stratégies) : les stratégies décident désormais des entrées. Restent vrais : MT5 n'est pas le cerveau, aucune prétention de performance publiée. Texte gardé comme histoire.
+
 > **Chemins déplacés (2026-10-09, ADR 0016).** `lib/analysis/` est devenu `python/trading_os/domain/market/analysis/`, `lib/risk/` `python/trading_os/domain/risk/` : le principe de cet ADR est inchangé.
 
 Date : 2026-09-04. Statut : accepté. Supersède l'ancien ADR 0001 « platform over EA », dont il conserve la substance.

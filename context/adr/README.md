@@ -51,6 +51,11 @@ Les décisions de la série 1 qui gouvernent encore ont été reprises et rééc
 | 0043 | Autonomie réelle au lancement : pilote automatique (`AUTOPILOT_TARGET`), S01 sur BTCUSD avec ses seuils, agent CONFIRM compilé par le lanceur, processus détachés, cockpit ramené de 13 à 6 écrans (algorithme de Musk) | **Accepté le 2026-11-14** (décision d'Exhorte) ; construit, système en `AUTONOMOUS` sur la démo |
 | 0044 | Un seul mode : `AUTONOMOUS` (et l'arrêt d'urgence `HALTED`) — `OFF`, `OBSERVE`, `CONFIRM`, `ARMED` et le plafond retirés ; limites de risque gardées | **Accepté le 2026-11-22** (décision d'Exhorte) ; **à construire** |
 | 0045 | Spécialisation sur XAUUSD : seuils de S01 pour l'or (posés comme ceux du BTC), purge des autres actifs | **Accepté le 2026-11-22** (décision d'Exhorte) ; étape 1 construite (seuils, `.env`, preset), purge à faire |
+| 0046 | ADR directeur : Trading OS devient une plateforme de stratégies (remplace 0001, 0045 en partie ; amende 0036) | **Accepté le 2026-11-26** (directive d'Exhorte) |
+| 0047 | Laboratoire de recherche : backtest, optimisation, partition finale verrouillée (remplace 0002, 0026) | **Accepté le 2026-11-26** |
+| 0048 | Agents libres sur le code et la recherche, frontière technique sur l'argent (remplace 0005) | **Accepté le 2026-11-26** |
+| 0049 | Environnements de déploiement et niveaux d'autorisation (amende 0041, complète 0044) | **Accepté le 2026-11-26** |
+| 0050 | Moteur principal : NautilusTrader v2 derrière une seule frontière | **Accepté le 2026-11-26** |
 
 Format : contexte, décision, conséquences. Un ADR ne se modifie pas — il se remplace par un ADR suivant qui le supersède.
 

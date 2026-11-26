@@ -1,5 +1,7 @@
 # ADR 0041 — Retirer le mode PAPER et l'issue SIMULATED ; OBSERVE reste l'état « aucun ordre »
 
+> **Amendé le 2026-11-26 par l'ADR 0049** : le paper trading revient comme *environnement de déploiement* (courtier simulé, résultats à part) ; sur un compte de courtier, une commande reste envoyée ou refusée, jamais simulée.
+
 Date : 2026-11-13. Statut : **accepté** — demandé par Exhorte le 2026-11-13 (« supprimer complètement le mode OBSERVE et tout système de simulation de l'application »), puis **périmètre précisé par lui** à la question posée : « **Retirer PAPER et SIMULATED, garder OBSERVE** » (les deux autres options proposées — tout retirer, OBSERVE compris ; ne rien retirer — ont été écartées). **Ne touche ni au mode compilé `OBSERVE` de l'agent, ni à l'unique `OrderSend`, ni au Risk Engine, ni au Guardian, ni aux limites : aucun chemin d'exécution n'est ouvert.** Amende l'ADR 0015 (échelle des modes), l'ADR 0027 (critères de passage) et l'ADR 0034 (cibles de « Démarrer le système »).
 
 ## Contexte

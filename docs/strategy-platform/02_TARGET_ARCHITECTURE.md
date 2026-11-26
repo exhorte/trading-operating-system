@@ -1,5 +1,7 @@
 # 02 — Architecture cible
 
+> **Remplacé le 2026-11-26 par `09_TARGET_ARCHITECTURE_V2.md`** : ce document gardait le moteur maison ; la v2 adopte NautilusTrader v2 comme moteur principal (ADR 0050).
+
 > Phase 0, 2026-11-25 (origin: ai, verified: false). **Proposition**, soumise aux décisions de [07](07_DECISIONS_REQUIRED.md) ; rien n'est construit.
 > Principe : *rethink the architecture, preserve the guarantees, rebuild the experience* — on garde tout ce qui protège le capital (01 §5),
 > on généralise la couche stratégie, on ajoute la recherche.

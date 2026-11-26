@@ -1,5 +1,7 @@
 # ADR 0044 — Un seul mode : `AUTONOMOUS` (et l'arrêt d'urgence `HALTED`)
 
+> **Complété le 2026-11-26 par l'ADR 0049** : `AUTONOMOUS`/`HALTED` reste l'état du compte ; l'environnement et l'autorisation de chaque déploiement sont une dimension à part.
+
 Date : 2026-11-22. Statut : **accepté — à construire** — décidé par Exhorte : « le but de la plateforme étant d'être autonome, le plafond est et doit toujours être AUTONOMOUS ; le système doit tourner tout seul en fonction de la stratégie », puis « supprimer toutes les autres règles … ne garder que la règle AUTONOMOUS comme règle générale et unique », précisé par son choix : **« Supprimer les autres modes »** (retirer `OFF`, `OBSERVE`, `CONFIRM` et `ARMED` du code ; le système est soit `AUTONOMOUS`, soit arrêté d'urgence ; **les limites de risque restent**). Amende les ADR 0014, 0034, 0041 et 0043 ; s'appuie sur l'ADR 0042.
 
 ## Constat

@@ -1,5 +1,7 @@
 # ADR 0005 — L'IA reste en lecture
 
+> **SUPERSEDED le 2026-11-26 par l'ADR 0048** : les agents sont libres sur le code et la recherche ; l'autorité financière (ordres réels, limites, autorisations LIVE, secrets) leur est fermée techniquement.
+
 Date : 2026-09-04. Statut : accepté. Formalise `context/ai/ai_future.md` en décision opposable.
 
 ## Contexte

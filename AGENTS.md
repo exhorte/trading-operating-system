@@ -6,12 +6,16 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Ce projet
 
-Poste de travail personnel pour trader intraday. Le process est le produit, pas le signal.
+Trading OS est une **plateforme de stratégies algorithmiques** : importer, comprendre, configurer, backtester, éprouver, optimiser,
+versionner, déployer et superviser des stratégies, sur un seul Risk Engine (ADR 0046).
 
-Avant de coder, lire `.claude/CLAUDE.md`, puis `context/project/charter.md` et `context/project/state.md`.
+Avant de coder, lire `.claude/CLAUDE.md`, puis `docs/strategy-platform/09_TARGET_ARCHITECTURE_V2.md` et `10_MIGRATION_PLAN_V2.md`.
 
 Trois règles qui coupent court à la plupart des mauvaises pistes :
 
-- La recherche d'edge est close (`context/adr/0002-fin-de-la-recherche-d-edge.md`). Pas d'optimiseur, pas de générateur de signaux. Seule exception, bornée : le banc de validation d'une configuration figée (ADR 0026).
-- Toute règle de trading passe par une gate du Risk Engine, jamais par l'interface (ADR 0007).
-- L'IA reste en lecture : classer, résumer, expliquer. Jamais décider (ADR 0005).
+- **Un moteur principal : NautilusTrader v2**, version épinglée, derrière la seule frontière `python/trading_os/platform/engine/` (ADR 0050).
+  Les autres cadres n'entrent que par des adaptateurs d'import.
+- **Toute entrée passe par le Risk Engine de Trading OS** (ADR 0007, 0046), et en live seul le cœur parle au courtier. Une stratégie dit où
+  entrer et où se protéger ; Trading OS dit combien.
+- **Les agents sont libres sur le code et la recherche, jamais sur l'argent** : aucun ordre réel, aucune autorisation `LIVE`, aucune limite de
+  risque d'exploitation, aucun secret (ADR 0048). La recherche suit la partition finale verrouillée (ADR 0047).

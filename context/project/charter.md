@@ -1,5 +1,7 @@
 # Charte du projet
 
+> **Version 4 en préparation — 2026-11-26, ADR 0046.** Trading OS devient une plateforme de développement, de recherche, de test et d'exécution de stratégies algorithmiques. Les sections « Ce que ce projet n'est plus » (backtester, générateur de stratégies) et le principe « aucun module ne dit quoi trader » sont remplacés par les ADR 0046 à 0050 ; la réécriture complète de la charte est au lot J1. Restent vrais : le Risk Engine est le point de contrôle unique, MT5 n'est pas le cerveau, aucune prétention de performance, pas de martingale ni de moyenne à la baisse.
+
 Version 3 — 2026-09-26 : principe 6 et « Conséquence à assumer » réécrits par l'ADR 0015 (mode autonome), rien d'autre.
 Version 2 — 2026-09-04. Remplace `development_manifesto.md` et `project_state.md` (série 1, supprimés le 2026-09-04).
 

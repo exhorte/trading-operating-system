@@ -6,7 +6,23 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
-## 2026-11-25 (**mission « plateforme de stratégies » : Phase 0, audit seulement ; aucun changement de code**)
+## 2026-11-26 (**plateforme de stratégies : phases A et B, fondations C ; moteur principal NautilusTrader v2**)
+
+Directive d'Exhorte « Master Directive — Radical Platform Transformation » et ses trois consignes : comparer réellement les moteurs, un seul
+moteur principal plus des adaptateurs, autonomie des agents séparée de l'autorité financière.
+
+Fait, sur la branche `feat/strategy-platform` (worktree `trading-operating-system-platform`) :
+- Revue des ADR visés (08).
+- Recherche open source : 41 dépôts lus par l'API GitHub, versions lues sur PyPI, registre, licences, décisions (`docs/opensource/`).
+- Essai de NautilusTrader **v1.231 et v2.0.0rc9** sur ce poste, avec des cotations synthétiques de l'or et notre Risk Engine qui décide
+  dans le moteur. La v2 est 8 fois plus rapide et reproductible.
+- ADR **0046 à 0050** ; 0001, 0002, 0005 et 0026 remplacés ; 0036, 0037, 0041, 0044 et 0045 amendés ou complétés.
+- `CLAUDE.md` et `AGENTS.md` réécrits ; architecture cible v2 (09), plan v2 (10), état des livrables (11).
+- Code : `trading_os/platform/` — frontière moteur (instrument ↔ `Cfd`, porte de risque, backtest reproductible, manifeste),
+  `TradingOsStrategy` (la stratégie ne choisit jamais la taille ; une exception de rappel fait échouer le backtest). 20 tests verts,
+  `mypy` et `ruff` propres.
+
+Pas fait : la vraie base n'est pas touchée, l'application est arrêtée (demande du 25/11), aucun ordre, aucun `push`.
 
 Demande d'Exhorte (prompt maître « Transformation radicale de Trading OS ») : commencer exclusivement par la Phase 0. Fait : audit du code réel,
 analyse des écarts, architecture cible, plan de migration en lots L0–L19, revue des risques, analyse des six projets de référence (licences vérifiées

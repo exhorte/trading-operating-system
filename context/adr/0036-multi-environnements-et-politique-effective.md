@@ -1,5 +1,7 @@
 # ADR 0036 — Plusieurs environnements, une seule plateforme : identification, règles du fournisseur par produit, politique de risque effective
 
+> **Amendé le 2026-11-26 par l'ADR 0046** : plusieurs stratégies (l'allocation d'une stratégie est un plafond de plus) ; tout le reste est gardé.
+
 Statut : accepté le 2026-11-03 — mission d'Exhorte « finaliser l'intégration multi-environnements, le Risk Engine et l'exécution live » (Exness Standard et FTMO sur le même Core, la même stratégie, le même Risk Engine, le même cockpit). **Amende** l'ADR 0019 (les plafonds contractuels viennent désormais de jeux de règles sourcés, pour tous les produits FTMO) et l'ADR 0020 (plus de challenge FTMO par défaut ; plus de commission générique appliquée à un compte Standard). **Ne lève, n'assouplit ni ne contourne aucun garde-fou** : tout ce que cet ADR ajoute ne fait que **resserrer** (ADR 0007, 0014, 0015, 0033, 0034, 0035 inchangés). L'agent MQL5 n'est pas touché, il reste compilé `OBSERVE`.
 
 ## Contexte

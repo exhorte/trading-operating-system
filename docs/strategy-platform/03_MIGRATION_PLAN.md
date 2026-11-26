@@ -1,5 +1,7 @@
 # 03 — Plan de migration
 
+> **Remplacé le 2026-11-26 par `10_MIGRATION_PLAN_V2.md`** (lots par phase A à J).
+
 > Phase 0, 2026-11-25 (origin: ai, verified: false). Plan **proposé** ; il démarre après les décisions bloquantes de [07](07_DECISIONS_REQUIRED.md) (D1 à D7).
 
 ## 1. Règles transverses (valent pour chaque lot)

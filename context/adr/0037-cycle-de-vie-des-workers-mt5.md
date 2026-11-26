@@ -1,5 +1,7 @@
 # ADR 0037 — Cycle de vie des workers MT5 : une annulation ne laisse jamais un worker vivant
 
+> **Complété le 2026-11-26 par l'ADR 0050 §7** : un worker de lecture a relancé `terminal64.exe` sans l'agent (2026-11-25) ; le gestionnaire MT5 doit posséder le cycle de vie du terminal.
+
 Date : 2026-11-05. Statut : **accepté** — demande d'Exhorte du 2026-11-05 (« écris l'ADR, puis corrige la fuite de workers MT5 »), avec trois validations distinctes et une condition : **pas de passage à
 `armed` ou `autonomous` tant que ce défaut n'est pas corrigé et validé**. **Ne touche à aucun garde-fou, à aucun chemin d'exécution, ni à l'agent MQL5** (compilé `OBSERVE`) ; Claude ne change aucun mode.
 

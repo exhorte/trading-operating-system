@@ -1,5 +1,7 @@
 # ADR 0026 — Banc de validation : mesurer une configuration figée, jamais en chercher une (phase 5)
 
+> **SUPERSEDED le 2026-11-26 par l'ADR 0047** : comparaison et optimisation permises ; restent la règle par défaut le pessimisme intrabarre, le plan de sortie réel, le Monte Carlo par blocs et le compte des regards (devenu registre de la partition finale). Le banc reste jusqu'au test de parité (lot E3).
+
 Date : 2026-11-01. Statut : **accepté** — mission « Trading OS autonome » du 2026-11-01 (phase 5 : « coûts réels, walk-forward, Monte
 Carlo, analyse par session » ; l'accord nomme « un banc de backtest » et précise que l'ADR 0002 n'est levé que par l'ADR de la phase).
 **Amende l'ADR 0002** sur un point précis et le laisse entier pour le reste.

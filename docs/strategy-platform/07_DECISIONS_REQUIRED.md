@@ -1,5 +1,7 @@
 # 07 — Décisions nécessitant une validation humaine
 
+> **Tranché le 2026-11-26 par la directive d'Exhorte** : D1 à D7 suivent les recommandations, D5 et D7 précisées par les ADR 0049 et 0050, D15 (commits locaux par lot dans le worktree) accordé par la directive (« construire des branches expérimentales », aucun push sans autorisation).
+
 > Phase 0, 2026-11-25 (origin: ai, verified: false). Chaque décision donne le contexte, les options, **une recommandation** et ce qu'elle débloque.
 > Rien n'est construit avant D1 à D7. D8 à D16 peuvent attendre le lot qui les concerne.
 
