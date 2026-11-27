@@ -32,3 +32,11 @@ environnement) et l'ADR 0044 (qui reste vrai au niveau du compte).
 - Tables `deployment`, `deployment_authorization` et `deployment_event` (schéma `research`, migration `0007`). Les autorisations ne sont
   écrites que par le rôle humain.
 - Le cockpit montre pour chaque déploiement son environnement **et** son autorisation, séparément.
+
+## Avancement
+- **2026-11-26, lot C4** : les tables `deployment`, `deployment_authorization` et `deployment_event` sont dans la migration `0007` (non appliquée à la vraie base). La base elle-même refuse :
+  - un déploiement `DEMO` ou `LIVE` pour une version qui n'est pas `APPROVED` ;
+  - un démarrage sans autorisation valide du même niveau ;
+  - un changement d'environnement, de version, de configuration ou de compte ;
+  - l'édition d'une autorisation (elle se révoque, une fois).
+- Reste aux services (lot G3) : l'arrêt d'un déploiement dont l'autorisation expire en cours de route.

@@ -45,3 +45,11 @@ financière leur reste fermée, et que cette fermeture **ne dépende pas d'une i
   capacité.
 - Claude Code, qui développe ce dépôt, suit les mêmes limites que les agents intégrés : aucun ordre réel, aucune autorisation `LIVE`, aucun
   secret lu, aucun `push` ni aucune publication sans accord.
+
+## Avancement
+- **2026-11-26, lot C4** : la migration `0007` (non appliquée à la vraie base) construit la frontière côté base de données, et 89 tests contre un vrai PostgreSQL la prouvent.
+  - Les rôles `tradingos_research` et `tradingos_agent` n'ont ni connexion ni mot de passe, et n'atteignent aucune table hors du schéma `research`.
+  - Un agent ne peut ni écrire une autorisation, ni poser `APPROVED`, ni créer ou démarrer un déploiement `DEMO` ou `LIVE`.
+  - Il ne peut ni lire ni mettre en file un run sur la partition finale, ni y enregistrer un accès.
+  - Il ne peut ni créer un jeu ou une partition, ni écrire un résultat de run.
+- Pas encore fait : les jetons à capacités de l'API et les tables des agents (`agent_task`, `agent_action`, lot F3).

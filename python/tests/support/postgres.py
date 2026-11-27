@@ -50,7 +50,16 @@ class Server:
             query = sql.SQL("CREATE DATABASE {} ").format(sql.Identifier(name))
             if template:
                 query += sql.SQL("TEMPLATE {}").format(sql.Identifier(template))
-            conn.execute(query)
+            # Cloning a template fails while ANY session is connected to it. On a TimescaleDB server the extension's own background
+            # workers connect to every database that has it, for a moment, at random: retry briefly instead of failing a test for it.
+            for attempt in range(40):
+                try:
+                    conn.execute(query)
+                    break
+                except psycopg.errors.ObjectInUse:
+                    if not template or attempt == 39:
+                        raise
+                    time.sleep(0.25)
         return self.url_for(name)
 
     def drop_database(self, name: str) -> None:
