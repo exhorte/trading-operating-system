@@ -29,6 +29,13 @@ Ce que chaque colonne veut dire :
 | freqtrade | GPL-3.0 | Adaptateur d'import (priorité 4), même règle que Backtrader |
 | mlflow | Apache-2.0 | Seulement si les tables `research` ne suffisent plus |
 | duckdb | MIT | Seulement si les requêtes du catalogue ne suffisent plus |
+| webauthn (py_webauthn) | BSD-3-Clause (à vérifier à l'installation) | Geste humain renforcé, lot C6 (ADR 0052) |
+| argon2-cffi | MIT (à vérifier à l'installation) | Hachage de la phrase secrète, lot C6 |
+| python-ulid | MIT (à vérifier) | Identifiants triables, lot C5 — ou fonction interne |
+| jsdom (cockpit, développement) | MIT (à vérifier) | Tests de quelques composants, lot H0 |
+
+Écart à corriger au lot C5 : `pandas` est importé par `platform/engine/backtest.py` mais n'est pas déclaré dans l'extra `platform` (il
+vient aujourd'hui de Nautilus) ; le déclarer à la version installée (`3.1.1`).
 
 ## Écartés pour raison de licence
 ArcticDB (BUSL-1.1), backtesting.py (AGPL-3.0), vectorbt (Commons Clause), VectorBT PRO (propriétaire), nautilus_mt5 (pas de licence).

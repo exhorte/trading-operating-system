@@ -1,5 +1,9 @@
 # 10 — Plan de migration v2
 
+> **Le tableau des lots est remplacé le 2026-11-26 par `21_IMPLEMENTATION_MASTER_PLAN.md`** (lots C5 à U1, dépendances, chemin critique,
+> critères d'acceptation) ; le classement de l'existant et l'ordre de bascule sont dans `20_MIGRATION_AND_COMPATIBILITY_PLAN.md`. Les
+> règles transverses ci-dessous restent valables (21 §1 les reprend). Le tableau est gardé comme histoire.
+
 Date : 2026-11-26. **Remplace `03_MIGRATION_PLAN.md`** (lots L0–L19). Le découpage suit les phases A à J de la directive, adapté aux
 dépendances réelles. Chaque lot est développé dans le worktree `trading-operating-system-platform`, sur la branche `feat/strategy-platform`.
 Il donne lieu à un **commit local** quand ses tests sont verts. Rien n'est poussé sans accord.
@@ -31,7 +35,7 @@ Il donne lieu à un **commit local** quand ses tests sont verts. Rien n'est pous
 | C1 | C | ADR 0046 à 0050, bandeaux sur les ADR remplacés, réécriture de `CLAUDE.md` et `AGENTS.md` | A1, B1 | **fait** |
 | C2 | C | Frontière moteur `platform/engine/` : conversion instrument ↔ `Cfd`, porte de risque et de dimensionnement, constructeur de backtest et manifeste de reproductibilité ; tests | B2 | **fait (premier incrément)** |
 | C3 | C | `TradingOsStrategy` (SDK) : `enter()`, manifeste, configuration figée et empreinte ; test d'architecture « seul `engine/` importe Nautilus » | C2 | **fait (premier incrément)** |
-| C4 | C | Migration additive `0007` : schéma `research`, tables du §10 de 09, rôles ; tests sur base jetable | C1 | à faire |
+| C4 | C | Migration additive `0007` : schéma `research`, tables du §10 de 09, rôles ; tests sur base jetable | C1 | **fait le 2026-11-26** : écrite et testée sur une base jetable (89 tests) ; **pas appliquée à la vraie base** (accord d'Exhorte, lot I2). Tables des agents reportées au lot F3 (`0008`) |
 | D1 | D | Registre et versions immuables (service + API), statuts, empreintes | C3, C4 | à faire |
 | D2 | D | Import (ZIP, fichiers, Git), licence, dépendances verrouillées, analyse statique | D1 | à faire |
 | D3 | D | Inspecteur (AST, carte des règles, compatibilité) | D2 | à faire |

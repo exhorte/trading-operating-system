@@ -56,6 +56,9 @@ Les décisions de la série 1 qui gouvernent encore ont été reprises et rééc
 | 0048 | Agents libres sur le code et la recherche, frontière technique sur l'argent (remplace 0005) | **Accepté le 2026-11-26** |
 | 0049 | Environnements de déploiement et niveaux d'autorisation (amende 0041, complète 0044) | **Accepté le 2026-11-26** |
 | 0050 | Moteur principal : NautilusTrader v2 derrière une seule frontière | **Accepté le 2026-11-26** |
+| 0051 | Architecture d'ensemble : contextes, processus, protocole des hôtes, file de travaux ; plus de migration au démarrage | **Accepté le 2026-11-26** (mandat technique de la directive « Conception intégrale ») ; à construire (C5, C7, G1, G2, G4) |
+| 0052 | Principaux, capacités et geste humain renforcé (précise 0048) | **Accepté pour le modèle le 2026-11-26** ; mécanisme du geste réservé à Exhorte ; à construire (C6) |
+| 0053 | Chaîne d'ordre multi-stratégies : aperçu, décision qui fait foi, portefeuille | **Accepté le 2026-11-26** (mandat technique) ; à construire (C7, G2, G3) |
 
 Format : contexte, décision, conséquences. Un ADR ne se modifie pas — il se remplace par un ADR suivant qui le supersède.
 

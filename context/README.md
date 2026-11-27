@@ -1,5 +1,10 @@
 # Cerveau du projet
 
+> **Note du 2026-11-26.** Depuis l'ADR 0046, le projet est une plateforme de stratégies. La conception complète est dans
+> `../docs/strategy-platform/` : état de référence (12), architecture (13), arborescence (14), contrats (15), données (16), parcours (17),
+> cockpit (18), sécurité (19), migration (20), plan (21). Ce fichier sera réécrit au lot J1 ; la carte ci-dessous reste juste pour
+> `context/`.
+
 Ce répertoire est la mémoire durable du projet. Il existe pour qu'une session Claude Code — ou l'utilisateur trois mois plus tard — comprenne le projet sans avoir à relire le code.
 
 **Langue** : les documents de projet, produit et gouvernance sont en français (écrits ou réécrits le 2026-09-04). Les spécifications techniques de `architecture/`, `engineering/`, `execution/`, `realtime/`, `infrastructure/`, `security/`, `governance/` et `domain/domain_model_mvp.md` ont été **réécrites en français le 2026-10-09** pour le cœur Python (ADR 0016) ; les autres (`frontend/`, `monitoring/`) sont des archives de conception en anglais ou en français, amendées par une note datée quand l'architecture a changé.

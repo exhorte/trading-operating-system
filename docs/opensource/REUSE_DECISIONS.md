@@ -22,3 +22,26 @@ réimplémentation, développement interne.
 | Import de stratégies Jesse, Backtrader, Freqtrade | **Adaptateurs**, l'un après l'autre et seulement quand une vraie stratégie le demande | Les bibliothèques d'origine, dans le conteneur de la stratégie | Ne pas faire entrer de force tous les cadres dans un contrat inadapté ; une incompatibilité est signalée, pas cachée |
 | LEAN | **Rejeté** | — | Pile .NET, Python 3.11 figé, pas de MT5 |
 | Agents IA intégrés | **Dépendance** probable : Claude Agent SDK (phase F) ; capacités et frontière financière en interne | — | La frontière financière se tient dans notre code, pas dans un cadre d'agents |
+
+### Ajouts du 2026-11-26 (conception intégrale, documents 13 à 21)
+
+Échelle de décision demandée par la mission : réutilisation directe · adaptation · fork · extraction d'un module · inspiration seulement ·
+import dans un bac à sable · rejet.
+
+| Besoin | Décision | Composant | Frontière d'intégration | Pourquoi |
+|---|---|---|---|---|
+| File de travaux (backtests, études, imports) | **Développement interne** sur PostgreSQL (`SKIP LOCKED`, `NOTIFY`) ; **rejet** de Celery, RQ, Dramatiq, Redis, RabbitMQ | — | `runtime/jobs/` | quelques dizaines de travaux par heure sur un poste : un service de plus à exploiter pour rien ; la base est déjà là et sauvegardée |
+| Bus d'événements entre processus | **Rejet** d'un courtier (Kafka, NATS, Redis Streams) | — | tuyaux + `NOTIFY` (ADR 0051) | même raison ; à revoir au-delà d'une machine |
+| Suivi d'expériences | **Rejet** de MLflow (gardé en réserve) | — | schéma `research` | seconde interface et serveur, sans partition verrouillée |
+| Versionnement des jeux | **Rejet** de DVC (gardé en réserve) | — | manifeste + empreinte (`research.dataset`) | un poste, des jeux immuables : l'empreinte suffit |
+| Plateforme de référence | **Inspiration seulement** : QuantConnect LEAN (séparation recherche / live, objets d'algorithme), Freqtrade (hyperopt, analyses lookahead/récursive), Jesse (lisibilité des stratégies) | — | aucune dépendance | les bons motifs, sans leur pile |
+| Stratégies Jesse / Backtrader / Freqtrade de l'utilisateur | **Import dans un bac à sable** par adaptateur (D5…), bibliothèque d'origine dans le conteneur seulement | jesse (MIT), backtrader, freqtrade (GPL-3.0) | `platform/strategies/adapters/` + conteneur | ne pas faire entrer de force un autre cadre ; la GPL reste dans le conteneur |
+| FinRL / FinRL-Meta | **Rejet** comme dépendance de la plateforme ; une stratégie peut l'embarquer dans son conteneur | — | conteneur de la stratégie | apprentissage par renforcement hors du besoin du noyau ; dépendances lourdes |
+| Rapport HTML hors ligne | **Réutilisation directe** du rapport de Nautilus (Plotly) comme export | Nautilus | `report.render` | déjà produit par le moteur |
+| Graphiques du cockpit | **Réutilisation directe** (inchangé) | lightweight-charts, ECharts ; **Plotly.js rejeté** dans le cockpit (poids) | `components/charts/` | deux besoins, deux bibliothèques |
+| Isolation du code importé | **Réutilisation directe** de Docker, profil durci interne | Docker Desktop | `infrastructure/docker/` | 19 §6 |
+| Geste humain renforcé | **Dépendance** (à l'installation, lot C6) : `webauthn` (py_webauthn, Duo Labs), `argon2-cffi` | — | `governance/gestures.py` | ne pas écrire de cryptographie ; licences à vérifier à l'installation (attendues : BSD-3-Clause, MIT) |
+| Identifiants triables | **Dépendance** légère `python-ulid` ou fonction interne de 20 lignes | — | `shared/ids.py` | choix au lot C5 ; la fonction interne évite une dépendance |
+| Secrets | **Réutilisation directe** de `keyring` (déjà dépendance du cœur) vers le Gestionnaire d'identifiants Windows | keyring | `infrastructure/security/` | déjà là |
+| Tests de composants du cockpit | **Dépendance de développement** `jsdom` (lot H0), pour quelques composants seulement | jsdom | `vitest.config.ts` | 18 §9.1 |
+| Client d'exécution vers MT5 dans Nautilus | **Développement interne** (`TradingOsExecutionClient`) ; **rejet** de mt5connect, nautilus_mt5 | — | `platform/engine/live/` | seul le cœur parle au courtier (ADR 0046) |

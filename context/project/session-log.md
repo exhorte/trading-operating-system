@@ -6,6 +6,24 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-11-26, soir (**conception intégrale de la plateforme : documents 12 à 21, ADR 0051 à 0053**)
+
+Mission d'Exhorte « Conception intégrale de la nouvelle plateforme Trading OS » : concevoir tout le système avant de poursuivre D1, D2…
+Aucun code modifié ; tests de la plateforme et de `0007` relancés (109 passés).
+
+Fait, sur la branche `feat/strategy-platform` :
+- État de référence vérifié (12) : 3 commits locaux, lot C4 non commité, 0007 non appliquée. Constats : **le premier `serve` sur la branche
+  appliquerait `0007`** (le cœur migre au démarrage) ; **la porte de risque de la plateforme n'est pas la décision du noyau** (portes
+  manquantes en backtest) ; le README d'état cité par le HANDOFF n'existe pas.
+- Architecture complète (13), arborescence (14), contrats (15 : ports, SDK, protocole des hôtes sur tuyaux, travaux, API, événements,
+  erreurs), données (16 : migrations `0008`–`0011`), parcours (17), cockpit à 17 écrans (18), sécurité et gouvernance (19), migration (20),
+  plan maître (21, remplace le tableau des lots de 10).
+- ADR **0051** (processus, protocole des hôtes, file de travaux dans PostgreSQL, plus de migration au démarrage), **0052** (principaux,
+  capacités, geste humain renforcé ; mécanisme réservé à Exhorte), **0053** (aperçu / décision qui fait foi, portefeuille dans le noyau).
+
+Pas fait : aucun commit (C4 et conception attendent la réponse d'Exhorte), aucun lot de code, vraie base et `main` non touchées.
+Prochain lot : C5 (socle).
+
 ## 2026-11-26 (**plateforme de stratégies : phases A et B, fondations C ; moteur principal NautilusTrader v2**)
 
 Directive d'Exhorte « Master Directive — Radical Platform Transformation » et ses trois consignes : comparer réellement les moteurs, un seul

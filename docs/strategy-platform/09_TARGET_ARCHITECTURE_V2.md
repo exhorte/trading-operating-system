@@ -1,5 +1,10 @@
 # 09 — Architecture cible v2 (définitive pour la transformation)
 
+> **Complété le 2026-11-26 par `13_COMPLETE_TARGET_ARCHITECTURE.md`**, qui fait autorité sur les contextes, la topologie des processus,
+> les protocoles, la gouvernance, le portefeuille et la chaîne d'ordre multi-stratégies. Ce document reste vrai pour ce qu'il décide ; ses
+> écarts avec 13 sont listés en 13 §15 (dont : autorisation `DEMO` humaine seulement par défaut, protocole des hôtes par tuyau, porte de
+> risque = décision du noyau).
+
 Date : 2026-11-26. **Remplace `02_TARGET_ARCHITECTURE.md`**. Ce document-là gardait le moteur maison et prévoyait un « SDK Trading OS »
 parallèle ; celui-ci adopte un **moteur principal externe**. Il s'appuie sur la Phase 0 (00–07), la revue des ADR (08) et la recherche
 open source (`docs/opensource/`). Les ADR 0046 à 0050 rendent ces choix opposables.
@@ -175,20 +180,46 @@ Aucune stratégie ne lit ni n'écrit ses propres limites. Une limite d'exploitat
   - explorateur de trades (chaque trade sur son graphique, lightweight-charts) ;
   - comparaisons entre stratégies et entre versions (ECharts).
 
-## 10. Base de données (ajouts, migration additive `0007`)
+## 10. Base de données (ajouts, migration additive `0007`, **écrite et testée le 2026-11-26**, pas appliquée à la vraie base)
 
 Schéma `research` séparé, pour ne pas croiser les anciennes tables `backtest_*` / `holdout_*` encore présentes dans la vraie base.
+Fichier : `python/trading_os/infrastructure/database/migrations/0007_research_schema.sql` ; tests : `python/tests/db/test_research_schema.py`.
 
 | Table | Rôle |
 |---|---|
-| `strategy`, `strategy_version`, `strategy_config` | bibliothèque ; versions immuables (déclencheur qui refuse un `UPDATE` du code et des empreintes) |
-| `dataset`, `dataset_partition`, `final_test_access` | jeux, partitions, registre append-only des accès à la partition finale |
-| `experiment`, `backtest_run`, `optimization_study` | hypothèses et protocoles, exécutions, études Optuna |
-| `deployment`, `deployment_authorization`, `deployment_event` | déploiements ; autorisations (écrites **seulement** par le rôle humain) ; journal |
-| `agent_task`, `agent_action` (phase F) | traçabilité de tout ce qu'un agent propose ou fait |
+| `strategy`, `strategy_version`, `strategy_version_status`, `strategy_config` | bibliothèque ; versions immuables ; **statut = historique** (la vue `strategy_version_current` donne le dernier) |
+| `dataset`, `dataset_partition`, `final_test_access` | jeux, partitions (TRAIN < VALIDATION < FINAL_TEST dans le temps), registre append-only des accès à la partition finale |
+| `experiment`, `optimization_study`, `backtest_run` | hypothèses et protocoles (immuables), études Optuna, exécutions |
+| `deployment`, `deployment_authorization`, `deployment_event` | déploiements ; autorisations (écrites **seulement** par le rôle propriétaire = geste humain) ; journal |
 
-Rôles PostgreSQL : `tradingos_core` (actuel), `tradingos_research` (lecture et écriture `research`, **aucun droit** sur les autorisations ni
-sur les règles de risque), `tradingos_agent` (le même, moins encore). C'est cette séparation qui rend la frontière financière technique.
+`agent_task` et `agent_action` viennent avec le centre des agents (lot F3, migration `0008`) : leur forme dépend de ce que cet écran fera
+vraiment, et une migration appliquée ne se réédite pas.
+
+**Ce que la base refuse elle-même** (testé contre un vrai PostgreSQL) :
+- Tout l'historique est en ajout seul : version, configuration, statut, jeu, partition, expérience, accès à la partition finale, événement de
+  déploiement. Les autres tables (stratégie, exécution, étude, déploiement, autorisation) refusent seulement la suppression.
+  Dans les deux cas, ni `UPDATE`/`DELETE` ni `TRUNCATE` ne passent.
+- Partition finale : un backtest dessus exige un accès enregistré **avant**, pour ce run précis ; un essai d'optimisation ne la lit jamais ;
+  un agent ne peut ni la lire, ni y mettre un run en file.
+- Un déploiement `DEMO` ou `LIVE` n'est créé que pour une version `APPROVED`, ne démarre que sous une autorisation valide de son niveau
+  (accordée, non révoquée, non expirée), et ne change jamais de version, de configuration, d'environnement ni de compte.
+  Une autorisation ne s'édite pas : elle se révoque, une fois.
+- Un run `completed` porte son manifeste (moteur, version, empreintes) : sans lui il n'est pas rejouable, donc pas un résultat.
+
+**Rôles** (créés par la migration, sans connexion et sans mot de passe) :
+- `tradingos_research` : les travailleurs de recherche. Ils enregistrent des données, des versions et des runs, finissent les runs, créent des
+  déploiements simulés ; jamais d'autorisation, jamais `APPROVED`.
+- `tradingos_agent` : ce que les outils d'un agent utilisent. Ils proposent versions, configurations, expériences et études, mettent des runs
+  en file, créent des déploiements simulés ; ni jeu, ni partition, ni accès final, ni autorisation, ni résultat de run.
+- Ni l'un ni l'autre n'atteint la moindre table hors de `research` (règles de risque, comptes, ordres, migrations) : vérifié table par table.
+- Le rôle **propriétaire**, celui du cœur, garde tout : c'est le geste humain.
+- Un humain crée les rôles de connexion et leurs mots de passe, hors de ce dépôt :
+  `CREATE ROLE <connexion> LOGIN PASSWORD '<gardé dans le trousseau du système>' IN ROLE tradingos_agent;` Claude n'en voit jamais un.
+
+**Ce que les services gardent** : qu'un humain soit bien derrière une approbation ou une autorisation (jeton du cockpit), l'arrêt d'un déploiement
+dont l'autorisation expire en cours de route, que la partition tienne dans les dates du jeu, le contenu des colonnes JSON.
+
+**Aucune clé étrangère** vers les tables du cœur : un `TRUNCATE ... CASCADE` de celles-ci (la fixture de tests le fait) atteindrait l'historique.
 
 ## 11. Réponses aux huit questions de la directive (§24)
 
