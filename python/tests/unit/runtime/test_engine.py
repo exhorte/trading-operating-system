@@ -6,6 +6,7 @@ import asyncio
 import json
 from typing import Any
 
+import psycopg
 import pytest
 from pydantic import SecretStr
 
@@ -18,6 +19,7 @@ from trading_os.app.container import build_container
 from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.events import AutonomyDisarmed, ExecutionUnknown, SystemHeartbeat
 from trading_os.domain.execution.commands import CommandState
+from trading_os.infrastructure.database.migrate import MigrationPending, migrate
 from trading_os.infrastructure.database.pool import Database
 from trading_os.runtime.engine import Engine
 
@@ -209,22 +211,45 @@ async def test_the_agent_socket_is_the_one_the_execution_service_listens_to(h: H
         await engine.stop()
 
 
-async def test_start_applies_pending_migrations_before_anything_else(pg_server: Server) -> None:
+async def test_start_refuses_a_pending_migration_and_applies_nothing(pg_server: Server) -> None:
+    """ADR 0051 §7: before, the first ``serve`` of a branch migrated the real database by itself (lot C5)."""
     name = unique_name()
-    url = pg_server.create_database(name)  # a blank database: not one table
+    url = pg_server.create_database(name)
     try:
+        assert await migrate(url, target="0006")  # an older schema: 0007 and later are pending
         db = Database(url, min_size=1, max_size=2)
         container = build_container(Settings(_env_file=None), db=db, agent_link=ScriptedLink())
-        engine = Engine(container, migrate_url=url)
+        engine = Engine(container, schema_url=url)
+        with pytest.raises(MigrationPending) as refused:
+            await engine.prepare()
+        assert "0007_research_schema" in refused.value.details["pending"]
+        assert not engine.running
+        rows = await asyncio.to_thread(_applied_versions, url)
+        assert rows == ["0001", "0002", "0003", "0004", "0005", "0006"]  # nothing applied by the start
+    finally:
+        pg_server.drop_database(name)
+
+
+async def test_start_goes_ahead_on_a_schema_that_is_up_to_date(pg_server: Server) -> None:
+    name = unique_name()
+    url = pg_server.create_database(name)
+    try:
+        await migrate(url)
+        db = Database(url, min_size=1, max_size=2)
+        container = build_container(Settings(_env_file=None), db=db, agent_link=ScriptedLink())
+        engine = Engine(container, schema_url=url)
         await engine.prepare()
         try:
-            applied = await db.fetch_all("SELECT version FROM schema_migrations ORDER BY version")
-            assert [r["version"] for r in applied][:2] == ["0001", "0002"]
             assert await db.fetch_value("SELECT count(*) FROM accounts") == 0
         finally:
             await engine.stop()
     finally:
         pg_server.drop_database(name)
+
+
+def _applied_versions(url: str) -> list[str]:
+    with psycopg.connect(url, autocommit=True) as conn:
+        return [str(r[0]) for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
 
 
 async def test_engine_is_idempotent_to_start_and_to_stop(h: Harness) -> None:

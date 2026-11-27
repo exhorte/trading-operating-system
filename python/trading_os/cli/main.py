@@ -55,8 +55,20 @@ def build_parser() -> argparse.ArgumentParser:
     serve.set_defaults(handler=_serve)
 
     db = commands.add_parser("db", help="the database schema").add_subparsers(dest="db_command", required=True)
-    migrate = db.add_parser("migrate", help="apply the pending migrations")
+    migrate = db.add_parser(
+        "migrate", help="apply the pending migrations — after a backup (the launcher takes it and passes --backup)"
+    )
     migrate.add_argument("--target", help="stop after this version, e.g. 0002")
+    safety = migrate.add_mutually_exclusive_group()
+    safety.add_argument(
+        "--backup", type=Path, help="the pg_dump -Fc archive taken just before (checked, never trusted)"
+    )
+    safety.add_argument(
+        "--no-backup",
+        dest="no_backup",
+        metavar="REASON",
+        help="migrate without a backup: a written reason (throwaway database)",
+    )
     migrate.set_defaults(handler=_db_migrate)
     db.add_parser("status", help="which migrations are applied, pending or drifted").set_defaults(handler=_db_status)
     manual = db.add_parser("manual", help="run ONE destructive script from migrations/manual (a human decision)")
@@ -196,9 +208,28 @@ def server_config(app: Any, host: str, port: int, level: str) -> uvicorn.Config:
 
 
 def _db_migrate(args: argparse.Namespace) -> int:
-    from trading_os.infrastructure.database.migrate import migrate
+    """Nothing pending is applied without a backup checked here, or a written reason (ADR 0051 §7)."""
+    from trading_os.infrastructure.database.backup import BackupRefused, check_no_backup_reason, verify_dump
+    from trading_os.infrastructure.database.migrate import migrate, status
 
-    applied = run(migrate(_database_url(), target=args.target))
+    url = _database_url()
+    pending = [r for r in run(status(url)) if not r.applied and (args.target is None or r.version <= args.target)]
+    if pending:
+        if args.backup is not None:
+            checked = verify_dump(args.backup)
+            print(
+                f"backup checked: {checked.path.name} ({checked.size_bytes} bytes, {checked.modified_at:%Y-%m-%d %H:%M} UTC)"
+            )
+        elif args.no_backup is not None:
+            reason = check_no_backup_reason(args.no_backup)
+            print(f"warning: migrating WITHOUT a backup — reason given: {reason}", file=sys.stderr)
+        else:
+            names = ", ".join(f"{r.version}_{r.name}" for r in pending)
+            raise BackupRefused(
+                f"{len(pending)} migration(s) pending ({names}) and no backup given: pass --backup <pg_dump -Fc archive> "
+                '(TradingOS.bat takes it for you) or --no-backup "<reason>" for a throwaway database'
+            )
+    applied = run(migrate(url, target=args.target))
     print(f"applied: {', '.join(applied)}" if applied else "nothing to apply: the schema is up to date")
     return 0
 

@@ -2,7 +2,8 @@
 
 Start, in this order and for these reasons:
 
-1. the database opens (and, when asked, the schema is brought up to date — additive migrations only, under an advisory lock);
+1. the schema is checked — **never migrated** (ADR 0051 §7): a pending or edited migration stops the start, ``db migrate`` after a
+   backup is a gesture of its own (the launcher does both) — then the database opens;
 2. the accounts load, then the autonomy service (always OFF — except a halt, which stays), the supervisor (open incidents) and
    the news calendar (published from its cache before any network attempt);
 3. **commands in flight are put out of harm's way** (``execution.recover``) *before* the agent socket opens: an order that
@@ -26,7 +27,7 @@ from collections.abc import Awaitable, Callable
 from trading_os.app.container import Container
 from trading_os.domain.autonomy.state import AUTOMATIC_MODES, AutonomyMode
 from trading_os.domain.events import AccountDisconnected
-from trading_os.infrastructure.database.migrate import migrate
+from trading_os.infrastructure.database.migrate import assert_schema_current
 from trading_os.runtime.scheduler import Job
 from trading_os.services.news import REFRESH_INTERVAL
 from trading_os.shared.errors import TradingOsError
@@ -35,11 +36,12 @@ logger = logging.getLogger(__name__)
 
 
 class Engine:
-    def __init__(self, container: Container, *, migrate_url: str | None = None) -> None:
-        """``migrate_url``: when given, pending migrations are applied before anything else (``serve`` does; tests that
-        hand in an already-migrated database do not)."""
+    def __init__(self, container: Container, *, schema_url: str | None = None) -> None:
+        """``schema_url``: when given, the schema is checked before anything else and the start is refused if a migration is
+        pending or was edited (``serve`` does; tests that hand in an already-migrated database do not). Nothing is ever applied
+        here: before ADR 0051 the first ``serve`` of a new branch would have migrated the real database by itself."""
         self._c = container
-        self._migrate_url = migrate_url
+        self._schema_url = schema_url
         self.running = False
         self._prepared = False
 
@@ -50,10 +52,8 @@ class Engine:
         c = self._c
         if self._prepared:
             return
-        if self._migrate_url is not None:
-            applied = await migrate(self._migrate_url)
-            if applied:
-                logger.info("database migrations applied: %s", ", ".join(applied))
+        if self._schema_url is not None:
+            await assert_schema_current(self._schema_url)
         await c.db.open()
 
         c.risk.subscribe()

@@ -45,8 +45,8 @@ def create_app(
     settings = settings or get_settings()
     own_container = container is None
     container = container or build_container(settings)
-    migrate_url = settings.database_url.get_secret_value() if own_container and settings.database_url else None
-    engine = Engine(container, migrate_url=migrate_url)
+    schema_url = settings.database_url.get_secret_value() if own_container and settings.database_url else None
+    engine = Engine(container, schema_url=schema_url)
     stream = CockpitStream(lambda accounts: build_snapshot(container, accounts), clock=container.clock)
     stream.subscribe(container.events)
 

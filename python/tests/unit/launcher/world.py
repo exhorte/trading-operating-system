@@ -361,7 +361,7 @@ class _Runner:
             lines += [f"{name:<30} pending" for name in w.pending]
             lines += [f"{name:<30} DRIFTED" for name in w.drifted]
             return CommandResult(1 if w.drifted else 0, "\n".join(lines) + w.status_output_extra, "")
-        if tail == ("db", "migrate"):
+        if tuple(args[3:5]) == ("db", "migrate"):
             if w.migrate_ok:
                 w.pending.clear()
                 return CommandResult(0, "applied", "")

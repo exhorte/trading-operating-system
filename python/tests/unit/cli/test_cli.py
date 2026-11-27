@@ -7,7 +7,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -183,6 +183,79 @@ def test_the_schema_is_migrated_reported_and_checked_for_drift(
         main(["db", "status"]) == 1
     )  # an applied migration that was edited afterwards is an error, not a silent drift
     assert "DRIFTED" in capsys.readouterr().out
+
+
+@pytest.fixture
+def older_schema_url(pg_server: Any) -> Iterator[str]:
+    """A database migrated up to 0006 only: 0007 and later are pending."""
+    from tests.support.postgres import unique_name
+    from trading_os.infrastructure.database.migrate import migrate
+
+    name = unique_name()
+    url: str = pg_server.create_database(name)
+    asyncio.run(migrate(url, target="0006"), loop_factory=asyncio.SelectorEventLoop)
+    try:
+        yield url
+    finally:
+        pg_server.drop_database(name)
+
+
+def applied_count(url: str) -> int:
+    with psycopg.connect(url, autocommit=True) as connection:
+        row = connection.execute("SELECT count(*) FROM schema_migrations").fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+@pytest.mark.db
+def test_a_pending_migration_is_never_applied_without_a_backup(
+    older_schema_url: str, configure: Callable[[str | None], None], capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """ADR 0051 §7: the launcher hands ``--backup``; a hand-typed ``db migrate`` gets the same rule."""
+    configure(older_schema_url)
+    before = applied_count(older_schema_url)
+    assert main(["db", "migrate"]) == 2
+    assert "no backup given" in capsys.readouterr().err
+
+    not_a_dump = tmp_path / "notes.dump"
+    not_a_dump.write_bytes(b"hello, this is not pg_dump")
+    assert main(["db", "migrate", "--backup", str(not_a_dump)]) == 2
+    assert "not a pg_dump custom-format archive" in capsys.readouterr().err
+    assert main(["db", "migrate", "--backup", str(tmp_path / "missing.dump")]) == 2
+    assert main(["db", "migrate", "--no-backup", "why?"]) == 2  # a reason is a sentence, not a shrug
+    assert applied_count(older_schema_url) == before  # nothing applied by any of those
+
+    dump = tmp_path / "tradingos-20261127-090000.dump"
+    dump.write_bytes(b"PGDMP\x01\x0e\x00" + b"\x00" * 64)
+    assert main(["db", "migrate", "--backup", str(dump)]) == 0
+    out = capsys.readouterr().out
+    assert "backup checked: tradingos-20261127-090000.dump" in out and "applied: 0007" in out
+    assert main(["db", "migrate"]) == 0  # up to date: no backup needed to apply nothing
+    assert "up to date" in capsys.readouterr().out
+
+
+@pytest.mark.db
+def test_a_throwaway_database_migrates_without_a_backup_on_a_written_reason(
+    older_schema_url: str, configure: Callable[[str | None], None], capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure(older_schema_url)
+    assert main(["db", "migrate", "--no-backup", "base jetable de test, rien à perdre"]) == 0
+    captured = capsys.readouterr()
+    assert "WITHOUT a backup" in captured.err and "applied: 0007" in captured.out
+
+
+def test_an_old_backup_is_refused(tmp_path: Path) -> None:
+    import os
+
+    from trading_os.infrastructure.database.backup import BackupRefused, verify_dump
+
+    dump = tmp_path / "old.dump"
+    dump.write_bytes(b"PGDMP" + b"\x00" * 64)
+    week_ago = datetime.now(UTC).timestamp() - 7 * 86_400
+    os.utime(dump, (week_ago, week_ago))
+    with pytest.raises(BackupRefused, match="older than"):
+        verify_dump(dump)
+    assert verify_dump(dump, max_age=timedelta(days=8)).size_bytes == 69
 
 
 # ------------------------------------------------------------------------------------------------------ candles

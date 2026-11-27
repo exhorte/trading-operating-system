@@ -47,6 +47,12 @@ def order(world: World) -> list[str]:
     return [str(call[0]) for call in world.calls]
 
 
+def is_migrate(call: tuple[object, ...]) -> bool:
+    """``python -m trading_os db migrate …`` (the backup's path follows it since ADR 0051)."""
+    args = call[1]
+    return call[0] == "run" and isinstance(args, tuple) and tuple(args[3:5]) == ("db", "migrate")
+
+
 class TestFromNothing:
     def test_every_link_is_started_in_order_and_ends_healthy(self, world: World) -> None:
         report = world.starter().start()
@@ -147,12 +153,14 @@ class TestTheSchema:
         assert report.outcome(Stage.SCHEMA).status is DONE
         kinds = order(world)
         assert kinds.index("docker.dump") < max(
-            i for i, call in enumerate(world.calls) if call[0] == "run" and call[1][-1] == "migrate"
+            i for i, call in enumerate(world.calls) if call[0] == "run" and is_migrate(call)
         )
         assert kinds.index("docker.dump") < kinds.index("spawn")
         (dump,) = world.did("docker.dump")
         assert Path(str(dump[2])).parent == world.config.backups_dir
         assert Path(str(dump[2])).name.startswith("tradingos-")
+        (migrate,) = [call for call in world.calls if is_migrate(call)]
+        assert tuple(migrate[1][-2:]) == ("--backup", str(dump[2])), "db migrate is handed the very backup just taken"
         assert {EventType.STARTUP_BACKUP_DONE, EventType.STARTUP_SCHEMA_APPLIED} <= {
             e.type for e in world.events.read()
         }
@@ -168,14 +176,14 @@ class TestTheSchema:
     def test_a_schema_that_is_up_to_date_needs_neither_a_backup_nor_a_migration(self, world: World) -> None:
         world.starter().start()
         assert not world.did("docker.dump")
-        assert not [call for call in world.did("run") if call[1][-1] == "migrate"]
+        assert not [call for call in world.did("run") if is_migrate(call)]
 
     def test_a_backup_that_fails_stops_everything_after_it(self, world: World) -> None:
         world.pending = ["0007_something"]
         world.dump_ok = False
         report = world.starter().start()
         assert report.outcome(Stage.SCHEMA).status is FAILED
-        assert not [call for call in world.did("run") if call[1][-1] == "migrate"], "no migration without its backup"
+        assert not [call for call in world.did("run") if is_migrate(call)], "no migration without its backup"
         assert report.outcome(Stage.CORE).status is BLOCKED
         assert report.outcome(Stage.COCKPIT).status is BLOCKED
         assert not world.did("spawn")
@@ -184,7 +192,7 @@ class TestTheSchema:
         world.drifted = ["0003_changed_after_the_fact"]
         report = world.starter().start()
         assert report.outcome(Stage.SCHEMA).status is FAILED
-        assert not [call for call in world.did("run") if call[1][-1] == "migrate"]
+        assert not [call for call in world.did("run") if is_migrate(call)]
         assert not world.did("spawn")
 
     def test_a_migration_that_fails_stops_the_core_from_starting(self, world: World) -> None:

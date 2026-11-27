@@ -34,6 +34,14 @@ class MigrationError(TradingOsError):
     http_status = 500
 
 
+class MigrationPending(TradingOsError):
+    """The core refuses to start on a schema older than its code (ADR 0051 §7): ``db migrate``, after a backup, is a gesture of its
+    own — never a side effect of starting."""
+
+    code = "migration_pending"
+    http_status = 503
+
+
 @dataclass(frozen=True)
 class Migration:
     version: str
@@ -146,6 +154,21 @@ async def status(url: str) -> list[MigrationStatus]:
     return [
         MigrationStatus(m.version, m.name, m.version in applied, applied.get(m.version), m.checksum) for m in migrations
     ]
+
+
+async def assert_schema_current(url: str) -> None:
+    """Raise unless every known migration is applied, unedited. What ``serve`` checks before anything else; it applies nothing."""
+    rows = await status(url)
+    drifted = [f"{r.version}_{r.name}" for r in rows if r.drifted]
+    if drifted:
+        raise MigrationError(f"the schema has drifted ({', '.join(drifted)}): the core does not start on it")
+    pending = [f"{r.version}_{r.name}" for r in rows if not r.applied]
+    if pending:
+        raise MigrationPending(
+            f"{len(pending)} migration(s) pending ({', '.join(pending)}): take a backup, then run "
+            "`python -m trading_os db migrate --backup <dump>` (the launcher does both) — the core does not migrate by itself",
+            details={"pending": pending},
+        )
 
 
 async def migrate(url: str, *, target: str | None = None) -> list[str]:

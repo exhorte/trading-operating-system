@@ -194,7 +194,7 @@ class Starter:
             )
         self._emit(EventType.STARTUP_BACKUP_DONE, Stage.SCHEMA, f"sauvegarde {destination.name}")
         migrated = self._runner.run(
-            [python, "-m", "trading_os", "db", "migrate"],
+            [python, "-m", "trading_os", "db", "migrate", "--backup", str(destination)],
             timeout=self._config.timeouts.migrate_s,
             cwd=self._config.core_cwd,
         )
