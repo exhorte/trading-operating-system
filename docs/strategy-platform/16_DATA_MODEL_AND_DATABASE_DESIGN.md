@@ -159,15 +159,15 @@ exigent des preuves vérifiées par le service (17 §1.3), `0008` restreint l'ag
 'refuted','inconclusive')`, `text`, `actor_kind`, `actor`, `is_proposal boolean` — vrai pour un agent, `recorded_at`) — ajout seul ;
 INSERT pour les deux rôles (RLS : un agent n'écrit que des propositions).
 
-**Schéma `governance`** (aucun droit pour `tradingos_research` ni `tradingos_agent`) :
+**Schéma `governance`** — migration **`0009_governance.sql`** (lot C6) ; aucun droit pour `tradingos_research` ni `tradingos_agent`.
+Geste renforcé = **phrase secrète seule** (décision du 2026-11-28) : pas de table WebAuthn.
 
 | Table | Colonnes principales | Verrous |
 |---|---|---|
 | `principal` | `principal_id` (`human:exhorte`, `agent:agt_…`, `service:worker`), `kind`, `display_name`, `created_at`, `disabled_at` | pas de suppression |
-| `capability_token` | `token_id`, `principal_id` → `principal`, `token_sha256` unique, `salt`, `capabilities text[]` (non vide), `issued_at`, `expires_at` (> `issued_at`), `issued_gesture_id`, `revoked_at`, `revoked_by` | pas de suppression ; révocation une fois ; **déclencheur : refuse un jeton d'agent portant une capacité de la liste de refus** (la même liste que `governance/capabilities.py`, testée des deux côtés) |
-| `webauthn_credential` | `credential_id`, `principal_id`, `public_key bytea`, `sign_count bigint`, `transports text[]`, `created_at`, `revoked_at` | pas de suppression |
-| `owner_secret` | `principal_id` (clé), `argon2_hash`, `updated_at` | une ligne par humain ; mise à jour par le propriétaire seulement |
-| `human_gesture` | `gesture_id`, `principal_id`, `op`, `target`, `payload_sha256`, `method IN ('webauthn','passphrase','bootstrap')`, `challenge_sha256`, `issued_at`, `expires_at`, `verified_at`, `outcome IN ('verified','refused','expired')` | ajout seul |
+| `capability_token` | `token_id`, `principal_id` → `principal`, `token_sha256` unique (un jeton est un secret aléatoire de 256 bits : son empreinte suffit, sans sel), `capabilities text[]` (non vide), `issued_at`, `expires_at` (> `issued_at`), `issued_gesture_id`, `revoked_at`, `revoked_by` | pas de suppression ; seule la révocation se modifie, une fois ; **déclencheur : refuse un jeton d'agent portant une capacité de la liste de refus** (la même liste que `governance/capabilities.py`, testée des deux côtés) |
+| `owner_secret` | `principal_id` (clé), `passphrase_hash` (`scrypt$n$r$p$sel$empreinte`), `updated_at` | une ligne par humain ; mise à jour par le propriétaire seulement |
+| `human_gesture` | `gesture_id`, `principal_id`, `op`, `target`, `payload_sha256`, `method = 'passphrase'`, `outcome IN ('verified','refused')`, `reason`, `issued_at`, `expires_at` | ajout seul ; les refus comptent pour le blocage (5 en 15 min) |
 | `gesture_use` | `gesture_id` (clé → `human_gesture`), `used_at`, `used_by_op` | ajout seul ; **la clé primaire fait l'usage unique** |
 
 **Schéma `optuna`** : `CREATE SCHEMA optuna` ; `USAGE, CREATE` pour `tradingos_research` ; Optuna y crée ses tables (`RDBStorage`,

@@ -146,9 +146,9 @@ sequenceDiagram
     API->>REG: final_test_access puis run (compteur +1)
   end
   X->>C: « Approuver »
-  C->>API: POST /governance/gestures/challenge {op: strategy.approve, target: versionId, payloadSha256}
-  API-->>C: défi WebAuthn / phrase
-  X->>C: Windows Hello ou phrase
+  X->>C: phrase secrète (champ masqué)
+  C->>API: POST /governance/gestures {op, target, payloadSha256, passphrase}
+  API-->>C: preuve ges_… (120 s, cet acte seulement)
   C->>API: POST /strategy-versions/{id}/status {APPROVED} + X-TradingOS-Gesture
   API->>G: vérifie le geste (lié à l'acte, < 120 s, usage unique)
   API->>REG: statut APPROVED (propriétaire), événement strategy.version_status_changed

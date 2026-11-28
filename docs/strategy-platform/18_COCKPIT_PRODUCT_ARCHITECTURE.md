@@ -342,9 +342,9 @@ donnée, pas une interface.
 
 | | |
 |---|---|
-| Affiche | (existant, ex `/settings`) limites par compte, registre en ajout seul, garde anti-tilt, enregistrement d'un compte ; + **Gouvernance** : principaux, capacités, jetons (sans valeur), clés WebAuthn enrôlées, historique des gestes renforcés |
-| Actions | `finance:rules:write` nouvelles règles du compte (aperçu existant puis **[G]**) ; annuler une version de règles en attente ; `governance:tokens` émettre un jeton d'agent **[G]** (la valeur s'affiche **une fois**, avec copie et avertissement) ; révoquer un jeton (sans geste) ; enrôler une clé WebAuthn **[G]** (sauf premier enrôlement, 19 §4.3) |
-| API | `GET /accounts/{id}/rules`, `POST /accounts/{id}/rules`, `POST /accounts/{id}/rules/{version_id}/cancel`, `GET /governance/principals`, `POST /governance/tokens`, `POST /governance/tokens/{tokenId}/revoke`, `GET /governance/gestures`, `POST /governance/webauthn/register`, `POST /governance/webauthn/register/verify`, `POST /governance/gestures/challenge` |
+| Affiche | (existant, ex `/settings`) limites par compte, registre en ajout seul, garde anti-tilt, enregistrement d'un compte ; + **Gouvernance** : principaux, capacités, jetons (sans valeur), phrase secrète posée ou non (jamais sa valeur), historique des gestes renforcés |
+| Actions | `finance:rules:write` nouvelles règles du compte (aperçu existant puis **[G]**) ; annuler une version de règles en attente ; `governance:tokens` émettre un jeton d'agent **[G]** (la valeur s'affiche **une fois**, avec copie et avertissement) ; révoquer un jeton (sans geste) ; changer la phrase secrète (l'ancienne exigée ; la première se pose en local, 19 §4.3) |
+| API | `GET /accounts/{id}/rules`, `POST /accounts/{id}/rules`, `POST /accounts/{id}/rules/{version_id}/cancel`, `GET /governance/principals`, `POST /governance/tokens`, `POST /governance/tokens/{tokenId}/revoke`, `GET /governance/gestures`, `POST /governance/gestures`, `POST /governance/passphrase` |
 | Événements | `account.rules_changed`, `governance.token_issued`, `governance.token_revoked`, `governance.gesture_verified`, `governance.gesture_refused` |
 | Règle visible | les capacités de la liste de refus (19 §3) n'apparaissent pas dans le formulaire d'un jeton d'agent ; si une requête les contenait, le cœur refuserait |
 | Relations | ← Risk Center, Account Management, Agent Center |
@@ -381,7 +381,7 @@ components/
 │   └── echarts-core.ts       importation modulaire d'ECharts (seulement les séries et composants utilisés)
 ├── badges/                   NOUVEAU : environment-badge.tsx, authorization-badge.tsx (deux composants, jamais fusionnés),
 │                             version-status-badge.tsx, author-badge.tsx (human / agent:<id>), sample-badge.tsx (lowSample), synthetic-badge.tsx, bars-mode-badge.tsx
-├── governance/               NOUVEAU : gesture-dialog.tsx (WebAuthn ou phrase, §6.3), token-reveal.tsx (affichage unique)
+├── governance/               NOUVEAU : gesture-dialog.tsx (phrase secrète, §6.3), token-reveal.tsx (affichage unique)
 ├── params/                   NOUVEAU : params-form.tsx (rendu depuis le schéma JSON), search-space-editor.tsx (bornes d'étude)
 ├── strategies/ · research/ · data/ · deployments/ · portfolio/ · agents/ · audit/     NOUVEAU : un dossier par contexte, composants d'écran
 ├── cockpit/ · accounts/ · journal/   existants, rattachés à leurs nouveaux écrans
@@ -474,13 +474,13 @@ porte). Jamais de reformulation qui le rendrait moins clair ; jamais de nouvel e
 ### 6.3 Dialogue de geste renforcé (`components/governance/gesture-dialog.tsx`)
 1. L'interface montre l'acte en clair : opération, cible, contenu (par exemple « Autoriser `LIVE` le déploiement `dep_…` de
    `s01-sweep-aligned` v7 sur le compte 1234 jusqu'au 2026-12-26 »).
-2. Elle calcule `payloadSha256` du corps exact qu'elle enverra et demande un défi : `POST /governance/gestures/challenge {op, target,
-   payloadSha256}`.
-3. WebAuthn : `navigator.credentials.get` avec le défi (API native du navigateur, aucune bibliothèque) ; Windows Hello demande le geste
-   physique. Phrase secrète (repli) : champ masqué, jamais gardé en mémoire après l'envoi, jamais prérempli par le navigateur
-   (`autocomplete="off"`, champ non nommé `password`).
-4. L'opération part avec `X-TradingOS-Gesture: <preuve>` dans les 120 s.
-5. Refus possibles affichés tels quels : `gesture_required`, `gesture_invalid`, `gesture_expired`.
+2. Elle calcule `payloadSha256` du corps exact qu'elle enverra.
+3. Exhorte tape sa **phrase secrète** (décision du 2026-11-28 : la phrase seule) : champ masqué, jamais gardé en mémoire après l'envoi,
+   jamais prérempli par le navigateur (`autocomplete="off"`, champ non nommé `password`). Le dialogue envoie
+   `POST /governance/gestures {op, target, payloadSha256, passphrase}` et reçoit une preuve `ges_…` valable 120 s pour cet acte.
+4. L'opération part avec `X-TradingOS-Gesture: ges_…` dans les 120 s ; la phrase ne voyage jamais avec la requête métier.
+5. Refus possibles affichés tels quels : `gesture_required`, `gesture_invalid`, `gesture_expired`, `gesture_locked` (cinq refus en quinze
+   minutes), `passphrase_not_set`.
 
 Le dialogue n'existe pas pour les arrêts (halt, suspendre, arrêter, révoquer, fermer tout) : un frein ne demande pas de geste renforcé.
 

@@ -534,8 +534,10 @@ tué : run `failed`, `error.code = timeout`.
 - **Création** : `POST` avec `Idempotency-Key` ; `201` à la création, `200` à la relecture d'une même clé.
 - **Travaux** : une opération longue répond `202` avec `{jobId, links}` ; le statut se lit par `GET /api/jobs/{jobId}` ou par les
   événements `job.*`.
-- **Geste renforcé** : en deux temps — `POST /api/governance/gestures/challenge {op, target, payloadSha256}` → défi ; l'opération est
-  ensuite appelée avec l'en-tête `X-TradingOS-Gesture: <preuve>`.
+- **Geste renforcé** (phrase secrète seule, décision du 2026-11-28) : en deux temps — `POST /api/governance/gestures {op, target,
+  payloadSha256, passphrase}` → preuve `{gestureId, expiresAt}` (120 s) ; l'opération est ensuite appelée avec l'en-tête
+  `X-TradingOS-Gesture: <gestureId>`, qui la consomme. `op` est l'identifiant d'opération de l'API, `target` le chemin de la requête,
+  `payloadSha256` l'empreinte du JSON canonique du corps (`shared/hashing.sha256_json`).
 
 ### 6.2 Stratégies, versions, configurations — `/api/strategies`
 
@@ -662,9 +664,10 @@ Les 75 routes existantes (`/api/accounts`, `/api/active-account`, `/api/risk`, `
 | GET | `/governance/principals` | humain | → principaux, capacités, jetons (sans valeur) |
 | POST | `/governance/tokens` | `governance:tokens` + geste | `{principalId, capabilities, expiresAt}` → jeton **une fois** en clair |
 | POST | `/governance/tokens/{tokenId}/revoke` | humain, sans geste | → révoqué |
-| POST | `/governance/gestures/challenge` | humain | `{op, target, payloadSha256}` → défi (WebAuthn ou phrase) |
-| GET | `/governance/gestures` | `read:audit` | → historique des gestes |
-| POST | `/governance/webauthn/register` · `/register/verify` | humain + geste (sauf premier enrôlement, 19 §4.3) | → clé enrôlée |
+| POST | `/governance/gestures` | humain | `{op, target, payloadSha256, passphrase}` → preuve `{gestureId, expiresAt}` ; refus `gesture_invalid`, `gesture_locked`, `passphrase_not_set` |
+| GET | `/governance/gestures` | `read:audit` | → historique des gestes (jamais la phrase) |
+| GET | `/governance/passphrase` | humain | → `{set: bool, updatedAt}` |
+| POST | `/governance/passphrase` | humain + **l'ancienne phrase** | `{current, new}` → changée ; la première se pose en local (19 §4.3) |
 
 ### 6.12 Agents — `/api/agents`
 

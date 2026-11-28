@@ -365,9 +365,9 @@ flowchart TB
 | Lire `FINAL_TEST` | humain ou worker, pour un run précis, avec motif | une seule fonction, ligne `final_test_access` d'abord (déclencheur de `0007`) |
 | Lire un secret | le cœur seul | aucun secret dans un environnement d'hôte, de worker, d'exécuteur ou d'agent |
 
-Le **geste humain renforcé** est une preuve de présence en plus du jeton du cockpit : WebAuthn avec l'authentificateur du poste
-(Windows Hello) en cible, phrase secrète d'Exhorte, stockée hachée, en attendant. Un agent qui lirait le jeton du cockpit ne pourrait
-toujours pas approuver ni autoriser (19 §4). **Le choix du mécanisme revient à Exhorte** (§14).
+Le **geste humain renforcé** est une preuve de présence en plus du jeton du cockpit : **la phrase secrète d'Exhorte**, stockée hachée
+(décision d'Exhorte du 2026-11-28, ADR 0052). Un agent qui lirait le jeton du cockpit ne pourrait toujours pas approuver ni autoriser
+(19 §4).
 
 ---
 
@@ -377,7 +377,7 @@ toujours pas approuver ni autoriser (19 §4). **Le choix du mécanisme revient �
 |---|---|---|---|---|
 | TimescaleDB, schéma `public` | noyau : comptes, règles, intentions, décisions, commandes, rapports, positions, verrous, événements, incidents ; marché live (`candles`, `ticks`) | transactionnel, contraintes, requêtes du cockpit | cœur | historique financier : jamais supprimé ; `ticks` : 30 jours (politique à créer, 16 §4.4) |
 | TimescaleDB, schéma `research` | plateforme : stratégies, versions, configurations, jeux, partitions, accès final, expériences, études, runs, déploiements, autorisations, événements de déploiement, travaux, agents, remplissages paper | relations et verrous en base | cœur, workers, (agents par l'API) | ajout seul pour l'historique (déclencheurs) |
-| TimescaleDB, schéma `governance` | principaux, jetons hachés, gestes renforcés, clés WebAuthn | gestes humains vérifiables | cœur seul | jamais supprimé ; jetons révoqués gardés |
+| TimescaleDB, schéma `governance` | principaux, jetons hachés, phrase secrète hachée, gestes renforcés | gestes humains vérifiables | cœur seul | jamais supprimé ; jetons révoqués gardés |
 | TimescaleDB, schéma `optuna` | tables propres d'Optuna (`RDBStorage`) | reprise d'une étude, parallélisme | workers | avec l'étude |
 | Catalogue Parquet `var/catalog/` | ticks, cotations bid/ask, barres, instruments de recherche, par jeu | format lu par le moteur, volumineux | workers (Data Center) | un jeu référencé par un run n'est jamais supprimé ; les autres, sur décision |
 | Magasin d'artefacts `var/artifacts/` | code des stratégies importées (`strategies/<sha256>/`), sorties de runs (`runs/<run_id>/` : ordres, remplissages, positions, courbe, rapport), rapports | gros, immuables, adressés par empreinte | workers, cœur | lié à la vie de la version ou du run |
@@ -431,7 +431,7 @@ rapports). Un artefact est cité en base par son empreinte SHA-256 et son chemin
 | H3 | Un backtest donne le même manifeste et les mêmes nombres sous Windows (processus) et Linux (conteneur) | rejouer le test de contrat dans le conteneur | G1-b | le manifeste note la plateforme ; la parité est exigée par plateforme, pas entre plateformes |
 | H4 | `SET LOCAL ROLE` fonctionne avec le pool psycopg (rôle remis à la fin de la transaction) | test sur base jetable | C5 (21) — **vérifiée le 2026-11-28** (`tests/db/test_database_roles.py`) | une connexion dédiée par rôle (pools séparés) |
 | H5 | Optuna `RDBStorage` accepte un schéma dédié (`options=-csearch_path=optuna`) | test sur base jetable | F2 | stockage en mémoire + persistance de chaque essai dans `backtest_run` |
-| H6 | WebAuthn (Windows Hello) fonctionne sur `http://127.0.0.1:3000` (contexte considéré sûr par les navigateurs) | essai dans le navigateur d'Exhorte | C6 (21) | phrase secrète hachée (Argon2id) comme seul geste renforcé |
+| H6 | ~~WebAuthn (Windows Hello) fonctionne sur `http://127.0.0.1:3000`~~ | — | **sans objet** : Exhorte a choisi la phrase secrète seule (2026-11-28) | — |
 | H7 | On peut empêcher `mt5.initialize` de lancer un terminal (vérification du processus avant, du parent après) | essai avec MetaTrader fermé | G4 | le worker de lecture n'appelle `initialize` que sur ordre du gestionnaire, qui garantit le terminal ; incident sinon |
 | H8 | Les wheels Linux de Nautilus 2.0.0rc9 s'installent dans l'image de l'hôte | construction de l'image | G1-b | hôtes de code importé seulement après la 2.0 finale |
 
@@ -439,8 +439,7 @@ rapports). Un artefact est cité en base par son empreinte SHA-256 et son chemin
 
 ## 14. Décisions réservées à Exhorte (aucune ne bloque la conception ni les lots sans argent réel)
 
-1. Le mécanisme du geste humain renforcé : WebAuthn (Windows Hello) ou phrase secrète, ou les deux (recommandation : les deux, WebAuthn en
-   premier).
+1. ~~Le mécanisme du geste humain renforcé~~ — **tranché le 2026-11-28 : la phrase secrète seule** (ADR 0052).
 2. Le droit pour un agent d'accorder une autorisation `DEMO` : 09 §6 le permettait avec une « capacité démo » ; ce document le **refuse par
    défaut** (seul un humain autorise un compte de courtier, même démo). Exhorte peut rouvrir ce droit ; le modèle de capacités le permet
    sans changer le code (19 §3).

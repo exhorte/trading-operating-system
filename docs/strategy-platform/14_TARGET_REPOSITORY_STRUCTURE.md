@@ -74,7 +74,8 @@ trading_os/
 │   ├── capabilities.py          catalogue (19 §3) + liste de refus des agents (constante)
 │   ├── authorizer.py            require(principal, capability, target)
 │   ├── tokens.py                émission, hachage, vérification, révocation
-│   ├── gestures.py              défi, WebAuthn, phrase secrète, liaison à l'acte
+│   ├── passphrase.py            hachage scrypt de la phrase secrète (bibliothèque standard)
+│   ├── gestures.py              preuve liée à l'acte, usage unique, blocage après refus
 │   ├── db_roles.py              principal → rôle PostgreSQL (SET LOCAL ROLE)
 │   └── repository.py            schéma governance
 ├── domain/                      NOYAU FINANCIER — pur, sans E/S

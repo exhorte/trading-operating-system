@@ -1,8 +1,8 @@
 # ADR 0052 — Principaux, capacités et geste humain renforcé
 
-Date : 2026-11-26. Statut : **accepté pour le modèle** (mandat technique de la directive « Conception intégrale ») ; **le mécanisme du
-geste renforcé (WebAuthn, phrase secrète ou les deux) est réservé à Exhorte**. Précise l'ADR 0048 (comment la frontière de l'argent est
-tenue) et l'ADR 0013 (accès au cœur). Détail : `docs/strategy-platform/19_SECURITY_AND_GOVERNANCE_ARCHITECTURE.md`.
+Date : 2026-11-26. Statut : **accepté pour le modèle** (mandat technique de la directive « Conception intégrale ») ; **mécanisme du
+geste renforcé tranché par Exhorte le 2026-11-28 : la phrase secrète seule** (pas de WebAuthn pour l'instant). Précise l'ADR 0048
+(comment la frontière de l'argent est tenue) et l'ADR 0013 (accès au cœur). Détail : `docs/strategy-platform/19_SECURITY_AND_GOVERNANCE_ARCHITECTURE.md`.
 
 ## Contexte
 L'ADR 0048 veut une frontière financière tenue par le code, pas par une consigne. La migration `0007` la tient en base par deux rôles sans
@@ -30,5 +30,9 @@ ou Claude Code, qui lirait ce jeton pourrait approuver une version ou accorder u
 ## Conséquences
 - Lot C6 (gouvernance, migration `0009`), avant K1 et G3.
 - Le cockpit gagne un dialogue de geste (18 §6.3).
-- Recommandation pour la décision réservée : WebAuthn avec Windows Hello en cible (une clé que rien ne peut utiliser sans geste physique),
-  phrase secrète hachée en attendant, sous réserve de l'essai H6 (WebAuthn sur `http://127.0.0.1`).
+- **Décision d'Exhorte (2026-11-28) : phrase secrète seule.** Elle est hachée avec `scrypt` (bibliothèque standard de Python, sel
+  aléatoire, paramètres dans le hachage), jamais écrite dans `.env`, jamais saisie par un agent ; cinq refus en quinze minutes bloquent le
+  geste. La recommandation précédente (WebAuthn avec Windows Hello) est écartée pour l'instant : l'ajouter plus tard est un nouvel ADR, le
+  modèle (`human_gesture`, liaison à l'acte) ne change pas. L'essai H6 n'a plus d'objet.
+- Limite assumée : une phrase secrète se vole (enregistreur de frappe, écran observé) ; elle protège contre un agent ou un script qui
+  aurait le jeton du cockpit, pas contre un logiciel malveillant installé sous le compte Windows d'Exhorte (19 §1).

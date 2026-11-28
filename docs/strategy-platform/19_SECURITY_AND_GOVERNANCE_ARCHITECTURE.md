@@ -22,7 +22,7 @@ mais ne dispense pas de séparer les droits : les autres « utilisateurs » de l
 
 Hypothèse de travail : **le code importé et les sorties des agents sont hostiles jusqu'à preuve du contraire**, y compris une stratégie écrite
 par une IA ou par Claude Code. Le poste lui-même et le compte Windows d'Exhorte sont la base de confiance ; un logiciel malveillant déjà
-installé sous ce compte est hors de portée de ce document (il verrait tout), mais le geste renforcé WebAuthn le gêne quand même (§4).
+installé sous ce compte est hors de portée de ce document (il verrait tout, phrase secrète comprise).
 
 ---
 
@@ -81,7 +81,7 @@ qu'aucune opération n'en est dépourvue.
 | `finance:resume` | reprendre après `HALTED`, acquitter un verrou | oui | jamais | jamais | **oui** | propriétaire |
 | `finance:close_all` | « fermer toutes les positions » | oui | jamais | Guardian (ses propres règles) | non | propriétaire |
 | `agents:manage` | enregistrer un agent, ses profils, ses outils | oui | jamais | — | non | propriétaire |
-| `governance:tokens` | émettre, révoquer un jeton ; enrôler une clé WebAuthn | oui | jamais | — | **oui** (sauf le tout premier enrôlement, §4.3) | propriétaire |
+| `governance:tokens` | émettre, révoquer un jeton ; changer la phrase secrète | oui | jamais | — | **oui** (la première phrase se pose en local, §4.3) | propriétaire |
 
 **Liste de refus codée en dur.** Le code de `governance/` contient une constante : un principal de type `agent` ne peut **jamais** recevoir
 `strategy:approve`, `strategy:retire`, `strategy:license:declare`, `data:partition:declare`, `research:final_test`, `deploy:broker:operate`,
@@ -103,25 +103,26 @@ Le jeton du cockpit prouve qu'un appel vient du cockpit, pas qu'Exhorte est deva
 mais une interdiction n'est pas une frontière) pourrait appeler l'API avec ce jeton. Les actes qui engagent l'argent exigent donc une
 **preuve de présence** en plus.
 
-### 4.2 Mécanisme
-- **Cible : WebAuthn** avec l'authentificateur de la plateforme (Windows Hello : visage, empreinte ou code PIN). La clé privée ne quitte
-  jamais le module du poste ; aucun processus, agent compris, ne peut produire une signature sans un geste physique.
-- **Repli : phrase secrète** d'Exhorte, hachée en Argon2id dans `governance.owner_credential`, jamais dans `.env`, jamais saisie par un
-  agent. Cinq essais par quart d'heure.
-- **Liaison à l'acte.** Le défi signé contient l'empreinte de l'acte (`sha256(canonical_json({op, target, payload}))`) et une échéance de
-  120 s. Une preuve ne sert qu'une fois et que pour cet acte. La ligne `governance.human_gesture` garde le défi, l'empreinte, la méthode,
-  l'heure, le résultat.
+### 4.2 Mécanisme (décision d'Exhorte du 2026-11-28 : la phrase secrète seule)
+- **La phrase secrète** d'Exhorte, hachée avec `scrypt` (bibliothèque standard, sel aléatoire de 16 octets, `n = 2^15`, `r = 8`, `p = 1`,
+  paramètres rangés avec le hachage) dans `governance.owner_secret` ; jamais dans `.env`, jamais saisie par un agent. **Cinq refus en
+  quinze minutes bloquent** le geste (refus `gesture_locked`), chaque refus est une ligne.
+- **Liaison à l'acte.** Le cockpit envoie la phrase **avec** l'empreinte de l'acte (`sha256(canonical_json({op, target, payload}))`) ;
+  le cœur rend une preuve (`ges_…`) valable 120 s pour cet acte seulement ; l'opération est appelée avec `X-TradingOS-Gesture: ges_…`, qui
+  consomme la preuve (une seule fois : clé primaire de `governance.gesture_use`). La phrase ne voyage jamais avec la requête métier.
+- WebAuthn (Windows Hello) a été envisagé et **écarté pour l'instant** ; l'ajouter serait un nouvel ADR, sans changer ce modèle.
 - **Actes concernés** : `strategy:approve`, `authorize:demo`, `authorize:live`, `deploy:broker:operate` en `LIVE`, `finance:rules:write`,
   `finance:resume`, `governance:tokens`.
 - **Jamais pour un arrêt** : `HALTED`, suspendre, arrêter, fermer tout passent sans geste renforcé — un frein ne doit pas être freiné.
 
 ### 4.3 Premier enrôlement
-Sur une base neuve, aucune clé n'existe. Le premier enrôlement WebAuthn (ou la première phrase secrète) se fait par une commande locale
-`python -m trading_os governance enroll`, lancée par Exhorte dans un terminal, qui affiche un code à usage unique à saisir dans le cockpit.
-Ensuite, tout enrôlement exige un geste renforcé.
+Sur une base neuve, aucune phrase n'existe : aucun geste renforcé n'est possible, donc aucun acte qui en exige un. La première phrase se
+pose par une commande locale, `python -m trading_os governance set-passphrase`, lancée par Exhorte dans un terminal (saisie masquée, deux
+fois). La changer exige l'ancienne. Claude Code et les agents ne lancent jamais cette commande.
 
-### 4.4 Décision réservée
-Le choix WebAuthn / phrase / les deux revient à Exhorte (13 §14.1). Le modèle (`human_gesture`, liaison à l'acte) ne dépend pas du choix.
+### 4.4 Décision
+Tranchée par Exhorte le 2026-11-28 (13 §14.1) : phrase secrète seule. Le modèle (`human_gesture`, liaison à l'acte) ne dépend pas du
+mécanisme.
 
 ---
 
