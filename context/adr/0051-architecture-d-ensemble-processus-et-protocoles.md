@@ -34,3 +34,10 @@ la porte de risque de la plateforme n'est pas la décision du noyau.
 - Contrats normatifs (protocole, travaux, API, événements) : `15_MODULE_CONTRACTS_AND_INTERFACES.md`.
 - Lots C5 (socle), C7 (décision complète), G1–G2 (hôtes, client live), G4 (terminaux) : `21_IMPLEMENTATION_MASTER_PLAN.md`.
 - Risque assumé : le client d'exécution Python de Nautilus v2 n'est pas éprouvé ; un essai (G2-a) le vérifie tôt, avec un repli écrit.
+
+## Avancement
+- **2026-11-28, lot C5** : points 4 et 7 construits et testés — `serve` refuse de démarrer sur une migration en attente ; `db migrate`
+  exige une sauvegarde contrôlée (le lanceur la passe) ; file `research.job` (migration `0008` partie 1) et `python -m trading_os worker`,
+  qui travaille sous le rôle `tradingos_research` ; magasin d'artefacts (point 6, partie « artefacts »). `0008` n'est pas appliquée à la
+  vraie base. Restent : protocole des hôtes (G1), exécuteurs (E2), gestionnaire de terminaux (G4), porte de risque = décision du noyau
+  (C7).

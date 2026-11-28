@@ -26,5 +26,5 @@ de la stratégie, comment deux stratégies se partagent un compte, et ce que gar
 8. **Jamais deux pilotes sur un compte** pendant la bascule de S01 (`20` §3.2).
 
 ## Conséquences
-- Lots C7 (décision complète dans l'aperçu), G2 (pont, migration `0010`), G3 (portefeuille, déploiements).
+- Lots C7 (décision complète dans l'aperçu), G2 (pont, migration `0011`), G3 (portefeuille, déploiements).
 - Le Risk Engine reste le point de contrôle unique (ADR 0007) ; l'invariant « aucun `OPEN` sans `RiskDecision` » est étendu, pas remplacé.

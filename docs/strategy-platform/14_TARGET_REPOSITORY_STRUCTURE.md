@@ -57,7 +57,7 @@ trading_os/
 ├── runtime/                     PLATFORM CORE — cycle de vie des processus
 │   ├── engine.py                démarrage et arrêt du cœur (sans migration, 13 A9)
 │   ├── scheduler.py · supervisor.py · heartbeat.py
-│   ├── process.py               lancer, surveiller, tuer un arbre de processus (NOUVEAU ; repris de mt5/transport)
+│   ├── process.py               NOUVEAU : priorité basse d'un worker (C5) ; lancer et tuer un arbre de processus (G1, repris de mt5/transport)
 │   └── jobs/                    NOUVEAU
 │       ├── kinds.py             registre : kind → schéma du payload et du résultat, exécutant
 │       ├── queue.py             JobQueue sur PostgreSQL (SKIP LOCKED, bail, NOTIFY)

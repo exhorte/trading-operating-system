@@ -1,7 +1,8 @@
 """``python -m trading_os`` — the command line of the core.
 
-    serve                       run the core: API, WebSocket, engine (loopback only)
-    db migrate | status | manual    the database schema
+    serve                       run the core: API, WebSocket, engine (loopback only) — it never migrates (ADR 0051)
+    worker                      a research worker: claims jobs from research.job, at a lowered priority
+    db migrate | status | manual    the database schema (migrate needs --backup, or --no-backup "<reason>")
     import-candles FILE         load candles (JSON Lines) into the database
     export-history              export candles from the running MT5 terminal (read-only)
     list-symbols                the broker symbols behind canonical names (read-only)
@@ -53,6 +54,13 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", help="default: API_HOST (127.0.0.1). Only a loopback address is accepted")
     serve.add_argument("--port", type=int, help="default: API_PORT (8000)")
     serve.set_defaults(handler=_serve)
+
+    worker = commands.add_parser(
+        "worker", help="run a research worker: claims jobs from research.job, at a lowered priority (ADR 0051)"
+    )
+    worker.add_argument("--once", action="store_true", help="run at most one job, then exit (smoke check)")
+    worker.add_argument("--max-parallel", type=int, help="default: RESEARCH_MAX_PARALLEL, else the cores minus two")
+    worker.set_defaults(handler=_worker)
 
     db = commands.add_parser("db", help="the database schema").add_subparsers(dest="db_command", required=True)
     migrate = db.add_parser(
@@ -205,6 +213,41 @@ def server_config(app: Any, host: str, port: int, level: str) -> uvicorn.Config:
     return uvicorn.Config(
         app, host=host, port=port, log_level=level.lower(), access_log=False, log_config=None, loop="none"
     )
+
+
+def _worker(args: argparse.Namespace) -> int:
+    from trading_os.app.config import get_settings
+    from trading_os.app.worker_container import build_worker
+    from trading_os.runtime.process import lower_own_priority
+    from trading_os.shared.logging.setup import setup_logging
+
+    settings = get_settings()
+    if args.max_parallel is not None:
+        settings = settings.model_copy(update={"research_max_parallel": args.max_parallel})
+    setup_logging(settings.log_level)
+    lowered = lower_own_priority()
+    process = build_worker(settings)
+
+    async def go() -> int:
+        await process.db.open()
+        try:
+            if args.once:
+                ran = await process.worker.run_once()
+                print("ran one job" if ran else "no job to run")
+                return 0
+            stop = asyncio.Event()
+            print(
+                f"worker {process.worker.worker_id} running (priority {'lowered' if lowered else 'unchanged'}); Ctrl+C stops it"
+            )
+            try:
+                await process.worker.run(stop)
+            except asyncio.CancelledError:
+                stop.set()
+            return 0
+        finally:
+            await process.db.close()
+
+    return run(go())
 
 
 def _db_migrate(args: argparse.Namespace) -> int:

@@ -261,8 +261,10 @@ par l'API** ; le compteur `audit.lost` existant reste visible et devient un inci
   dans `exports/backups/`, copié sur un support **hors du poste** (choix du support : Exhorte ; le dossier du vault synchronisé ne convient
   pas, il contient le dépôt public). Un dump est **vérifié** (restauration dans un conteneur jetable de la même version de TimescaleDB,
   comptage des tables) une fois par mois et avant chaque migration.
-- **Avant toute migration** : sauvegarde vérifiée, obligatoire, faite par `db migrate` lui-même ; `serve` n'applique plus de migration
-  (13 A9).
+- **Avant toute migration** : sauvegarde obligatoire ; `serve` n'applique plus de migration (13 A9). **Construit au lot C5** : le
+  lanceur prend le `pg_dump -Fc` et le passe à `db migrate --backup`, qui contrôle l'archive (présente, non vide, signature `PGDMP`, moins
+  de 6 h) ; sans elle, seule une raison écrite (`--no-backup "<raison>"`, base jetable) permet de migrer. Ce contrôle porte sur le
+  fichier ; la restauration d'essai reste la vérification mensuelle du lot J1.
 - **Catalogue et artefacts** : le manifeste de chaque jeu et de chaque artefact est en base (donc sauvegardé) ; les fichiers sont
   reconstructibles depuis leur source (MT5, dépôt d'origine) ou copiés sur le même support, par empreinte (sans doublon).
 - **Restauration** : procédure du runbook (`context/infrastructure/runbook.md`, à compléter) — image de la même version que le dump,

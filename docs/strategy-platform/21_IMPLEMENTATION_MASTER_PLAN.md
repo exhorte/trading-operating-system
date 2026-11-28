@@ -83,9 +83,9 @@ tôt possible, dès que le SDK est complet, pour connaître le repli avant d'avo
 | P2 Noyau | C7 → K1 → G4 | `platform/engine/risk_gate.py`, `domain/`, `services/` (autonomie, exécution), `infrastructure/mt5` | C7 : après C5 ; K1 : après C6 (les deux touchent les routes) |
 | P3 Stratégies | C3-b → D1 → D2 → D3 ; D4 | `platform/sdk`, `platform/strategies`, `python/strategies/` | après C5 |
 | P4 Données et recherche | E1 → E2 → E3 ; F1 → F2 | `platform/data`, `platform/research`, `platform/analytics`, `platform/engine/{costs,data,runner_main}.py` | après C5 (E1 synthétique et CSV d'abord) |
-| P5 Runtime et déploiements | G2-a → G1 → G2 → G3 | `platform/hosting`, `platform/engine/live`, `platform/deployments`, `domain/portfolio`, migration 0010 | G2-a après C3-b |
+| P5 Runtime et déploiements | G2-a → G1 → G2 → G3 | `platform/hosting`, `platform/engine/live`, `platform/deployments`, `domain/portfolio`, migration 0011 | G2-a après C3-b |
 | P6 Cockpit | H0 → H1 … H6 | `app/`, `components/`, `lib/` | H0 après C5 ; chaque écran après son API |
-| P7 Agents | F3 | `platform/agents`, `mcp/`, migration 0009 | après C6, D1, F1 |
+| P7 Agents | F3 | `platform/agents`, `mcp/`, migration 0010 | après C6, D1, F1 |
 | Validation | I1 → I2 → J1 ; U1 | tests d'acceptation, runbooks | fin |
 
 ---
@@ -105,13 +105,14 @@ Complexité (effort d'un agent, indicatif) : **S** < 1 jour · **M** 1–3 jours
 | C3 | `TradingOsStrategy` (premier incrément) | fait |
 | C4 | migration `0007`, 89 tests | **fait**, commité le 2026-11-27 (`ecbb4a1`, accord d'Exhorte) ; **non appliqué** à la vraie base |
 | CONC | conception intégrale : documents 12 à 21, ADR 0051–0053 | **fait le 2026-11-26**, commité le 2026-11-27 |
+| C5 | socle : `serve` sans migration, `db migrate --backup`, migration `0008` partie 1, file `research.job` + `worker`, `ArtifactStore`, `shared/hashing.py`, identifiants ULID, tests d'architecture, `pandas`, H4 vérifiée | **fait le 2026-11-28** (commits locaux) ; `0008` **non appliquée** à la vraie base |
 
 ### 3.2 Phase C — fondations (suite)
 
 | Lot | Contenu | Dépend de | Responsable possible | Critères d'acceptation | Cx |
 |---|---|---|---|---|---|
 | **C5** Socle technique | `serve` sans migration (refus `migration_pending`) et `db migrate` avec sauvegarde vérifiée ; `research.job` + `JobQueue` + `python -m trading_os worker` (priorité basse, concurrence bornée, fenêtre de calme) ; `ArtifactStore` ; `shared/hashing.py`, ids ULID ; migration `0008` partie 1 (travaux, `dataset_status`, `experiment_conclusion`, schéma `optuna`, RLS des statuts resserrée, `events` et `command_transitions` en ajout seul après vérification) ; `pandas` dans l'extra `platform` ; tests d'architecture « noyau indépendant » et « aucun cycle nouveau » ; vérification H4 (`SET LOCAL ROLE` avec le pool) | C4 | agent socle | `serve` refuse de démarrer avec `0007` en attente (test) ; deux workers concurrents ne prennent jamais le même travail ; un bail expiré est repris ; même clé = même travail ; `UPDATE events` refusé ; suite complète verte | L |
-| **C6** Gouvernance | principaux, catalogue des capacités, liste de refus (code **et** déclencheur en base), jetons hachés, dépendance « capacité » sur **toutes** les routes (`x-capability`), `SET LOCAL ROLE` par principal, gestes renforcés (phrase secrète d'abord ; WebAuthn après l'essai H6), `governance enroll`, migration `0008` partie 2 (schéma `governance`) ; geste exigé sur `POST /accounts/{id}/rules` | C5 | agent socle | toute route a une capacité (test) ; jeton d'agent avec `authorize:live` impossible (code et base) ; requête d'agent sous `tradingos_agent` (`current_user`) ; geste rejoué / d'un autre acte / expiré refusé | L |
+| **C6** Gouvernance | principaux, catalogue des capacités, liste de refus (code **et** déclencheur en base), jetons hachés, dépendance « capacité » sur **toutes** les routes (`x-capability`), `SET LOCAL ROLE` par principal, gestes renforcés (phrase secrète d'abord ; WebAuthn après l'essai H6), `governance enroll`, migration `0009` (schéma `governance`) ; geste exigé sur `POST /accounts/{id}/rules` | C5 | agent socle | toute route a une capacité (test) ; jeton d'agent avec `authorize:live` impossible (code et base) ; requête d'agent sous `tradingos_agent` (`current_user`) ; geste rejoué / d'un autre acte / expiré refusé | L |
 | **C7** Décision complète dans la porte | `platform/engine/context.py` (TradingContext simulé), `LocalRiskGate` → adaptateur de `domain/risk/decision.decide` ; `AccountView` ; parité P1 | C5 | agent noyau (relu) | P1 : 200 situations, mêmes décisions que `RiskService.review` hors `not_modelled` listé ; test de contrat moteur vert | M |
 | **C3-b** SDK complet | `strategy.toml` et `StrategyManifest`, `StrategyParams` + schéma JSON, `exit()`, `move_stop()`, `risk_fraction`, `on_save`/`on_load`, vue du compte injectable, `_template` | C3 | agent stratégies | stratégie modèle backtestée avec paramètres validés ; paramètre hors bornes refusé ; état sauvé puis rechargé identique | M |
 
@@ -146,7 +147,7 @@ Complexité (effort d'un agent, indicatif) : **S** < 1 jour · **M** 1–3 jours
 |---|---|---|---|---|---|
 | **F1** Expériences, partitions, preuves | `PartitionGuard`, `final-test-runs`, expériences et conclusions, `evidence.py` (règles 17 §1.3), statuts `BACKTESTED`/`VALIDATED` sur preuve | E2 | agent recherche | `FINAL_TEST` illisible pour une optimisation et un agent (service **et** base) ; `VALIDATED` refusé sans expérience préalable, sur barres seules ou sur synthétique | M |
 | **F2** Optimisation et robustesse | Optuna (`RDBStorage`, schéma `optuna`, H5), étude = travaux enfants, walk-forward, Monte Carlo par blocs (repris du banc), bootstrap, stress, sensibilité, Sharpe dégonflé ; API études et robustesse | F1 | agent recherche | étude reprise après arrêt d'un worker ; essais réels dans le rapport ; fonctions pures testées sur cas connus | L |
-| **F3** Centre des agents | migration `0009` ; registre, profils, tâches, outils déclarés, journal écrit par le cœur ; MCP au-dessus de l'API (E8) ; exécution par le Claude Agent SDK (**relire sa documentation avant d'écrire ce code**) | C6, D1, F1 | agent agents | aucun outil pour la liste de refus ; chaque appel d'agent a sa ligne `agent_action` ; budget dépassé ⇒ `failed` ; `mcp` n'importe ni `services` ni la base | L |
+| **F3** Centre des agents | migration `0010` ; registre, profils, tâches, outils déclarés, journal écrit par le cœur ; MCP au-dessus de l'API (E8) ; exécution par le Claude Agent SDK (**relire sa documentation avant d'écrire ce code**) | C6, D1, F1 | agent agents | aucun outil pour la liste de refus ; chaque appel d'agent a sa ligne `agent_action` ; budget dépassé ⇒ `failed` ; `mcp` n'importe ni `services` ni la base | L |
 
 ### 3.7 Phase G — runtime et déploiements
 
@@ -154,7 +155,7 @@ Complexité (effort d'un agent, indicatif) : **S** < 1 jour · **M** 1–3 jours
 |---|---|---|---|---|---|
 | **G2-a** Essai du client live (temps limité : 2 jours) | `ExecutionClient` + `DataClient` Python minimalistes dans un `TradingNode` v2 rc9, contre un faux cœur sur tuyau ; mode paper (H2) | C3-b | agent runtime | rapport : H1/H2 vraies ou repli retenu (13 §13) ; l'essai devient un test de contrat | M |
 | **G1** Hôtes | protocole v1, tuyau, superviseur, hôte processus ; puis **G1-b** hôte conteneur (image, profil 19 §6.2, partage de fichiers de Docker Desktop restreint, H3, H8) | D1 | agent runtime | jeu de contrat du protocole (15 §4.5) vert pour l'hôte processus, puis conteneur ; tests d'isolation 19 §6.4 | L |
-| **G2** Client live et lien avec le noyau | `platform/engine/live/` ; `platform/hosting/bridge.py` (seul appelant du noyau depuis la plateforme) ; migration `0010` ; décision consommée ; `deployment_id` partout ; `order.updated` si taille réduite ; `UNKNOWN` sans renvoi | G2-a, G1, C7 | agent runtime + agent noyau (relu) | en `SIMULATION` avec le faux terminal et l'agent scripté (`tests/support/core.py`) : intention → décision réduite → `order.updated` → remplissage ; refus ⇒ `OrderRejected` ; `UNKNOWN` ⇒ réconciliation, jamais de renvoi ; remplissage `PAPER` jamais dans le journal du compte (déclencheur) | XL |
+| **G2** Client live et lien avec le noyau | `platform/engine/live/` ; `platform/hosting/bridge.py` (seul appelant du noyau depuis la plateforme) ; migration `0011` ; décision consommée ; `deployment_id` partout ; `order.updated` si taille réduite ; `UNKNOWN` sans renvoi | G2-a, G1, C7 | agent runtime + agent noyau (relu) | en `SIMULATION` avec le faux terminal et l'agent scripté (`tests/support/core.py`) : intention → décision réduite → `order.updated` → remplissage ; refus ⇒ `OrderRejected` ; `UNKNOWN` ⇒ réconciliation, jamais de renvoi ; remplissage `PAPER` jamais dans le journal du compte (déclencheur) | XL |
 | **G3** Déploiements et portefeuille | `platform/deployments/` (cycle, autorisations, échéance, allocation, `DeploymentGate`) ; `domain/portfolio/` + `services/portfolio.py` ; API 15 §6.6–6.8 ; exclusion des deux pilotes (20 §3.2) ; « pourquoi pas de trade » par déploiement | G2, C6, K1, G4 | agent runtime + agent noyau | deux déploiements opposés sur XAUUSD : le second refusé `portfolio:opposing_intent` ; autorisation expirée ⇒ `suspended`, positions gérées ; démarrage `DEMO` sans autorisation refusé (base et service) | L |
 
 ### 3.8 Phase H — cockpit
@@ -166,8 +167,8 @@ Contenu, dépendances et critères : **18 §9** (H0 à H6). Responsable possible
 | Lot | Contenu | Dépend de | Responsable possible | Critères d'acceptation | Cx |
 |---|---|---|---|---|---|
 | **I1** Acceptation simulée | scénario automatisé : importer → inspecter → backtester → expérience → valider (les données étant synthétiques, `VALIDATED` est refusé — ce refus est vérifié — puis posé par la fixture en rôle propriétaire **dans la base jetable seulement**) → approuver (geste de test) → déployer `SIMULATION` puis `PAPER` → `DEMO` sur faux terminal et agent scripté → arrêt d'urgence → reprise | G3, D4, F1 | agent validation | le scénario passe de bout en bout ; le fil d'audit reconstitue chaque geste | L |
-| **I2** Premier vrai démarrage | **accord d'Exhorte** : sauvegarde vérifiée ; migrations `0007`→`0010` sur la vraie base ; `serve` de la branche ; `PAPER` S01 sur données live (ombre P6, ≥ 10 séances) ; puis approbation (ou dérogation 20 §3.1), autorisation `DEMO`, bascule M4 | I1 | Exhorte + Claude Code | P6 verte ; retour arrière prouvé (20 §7) | L |
-| **J1** Exploitation et retraits | runbooks (`docs/runbooks/`), sauvegarde planifiée et vérifiée, notifiateur, `0011` (accord), déplacement des règles de `shared/`, cycles restants (20 §6), réécriture de la charte, de `context/README.md`, du README produit, retraits (20 §2, sur accord pour le destructif) | I2 | agent socle + Exhorte | restauration mensuelle vérifiée ; aucun retrait destructif sans accord écrit | L |
+| **I2** Premier vrai démarrage | **accord d'Exhorte** : sauvegarde vérifiée ; migrations `0007`→`0011` sur la vraie base ; `serve` de la branche ; `PAPER` S01 sur données live (ombre P6, ≥ 10 séances) ; puis approbation (ou dérogation 20 §3.1), autorisation `DEMO`, bascule M4 | I1 | Exhorte + Claude Code | P6 verte ; retour arrière prouvé (20 §7) | L |
+| **J1** Exploitation et retraits | runbooks (`docs/runbooks/`), sauvegarde planifiée et vérifiée, notifiateur, `0012` (accord), déplacement des règles de `shared/`, cycles restants (20 §6), réécriture de la charte, de `context/README.md`, du README produit, retraits (20 §2, sur accord pour le destructif) | I2 | agent socle + Exhorte | restauration mensuelle vérifiée ; aucun retrait destructif sans accord écrit | L |
 | **U1** Montée de Nautilus | 2.0.0 finale quand elle sort : contrat, golden, registre des dépendances, licence relue | E2 | agent runtime | tests de contrat et golden verts ou écarts expliqués | M |
 
 ---
@@ -208,7 +209,7 @@ Contenu, dépendances et critères : **18 §9** (H0 à H6). Responsable possible
 
 ## 6. Les dix prochains lots, dans l'ordre conseillé
 
-1. **C5** socle (débloque tout le reste).
+1. ~~**C5** socle~~ (fait le 2026-11-28).
 2. **C6** gouvernance — en parallèle : **C3-b** SDK complet et **G4** gestionnaire MT5 (zones séparées).
 3. **C7** décision complète dans la porte.
 4. **G2-a** essai du client live (tôt, pour connaître le repli).

@@ -28,7 +28,7 @@ ou Claude Code, qui lirait ce jeton pourrait approuver une version ou accorder u
    (`agent_action`), jamais par l'agent.
 
 ## Conséquences
-- Lot C6 (gouvernance, migration `0008` partie 2), avant K1 et G3.
+- Lot C6 (gouvernance, migration `0009`), avant K1 et G3.
 - Le cockpit gagne un dialogue de geste (18 §6.3).
 - Recommandation pour la décision réservée : WebAuthn avec Windows Hello en cible (une clé que rien ne peut utiliser sans geste physique),
   phrase secrète hachée en attendant, sous réserve de l'essai H6 (WebAuthn sur `http://127.0.0.1`).

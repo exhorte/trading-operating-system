@@ -429,7 +429,7 @@ rapports). Un artefact est cité en base par son empreinte SHA-256 et son chemin
 | H1 | Un `ExecutionClient` et un `DataClient` Python s'écrivent en v2 rc9 et tournent dans un `TradingNode` sous Windows | essai minimal avec un faux cœur sur le tuyau (test de contrat) | G2-a | client d'exécution « mince » : l'hôte n'utilise pas de `TradingNode` mais un `BacktestEngine` piloté pas à pas par les données live (même stratégie, même SDK) |
 | H2 | Le venue simulé de Nautilus accepte des données live pour le `PAPER` | même essai, en mode paper | G2-a | `PAPER` par simulation de remplissage dans l'hôte, au prix du carnet L1 de la cotation |
 | H3 | Un backtest donne le même manifeste et les mêmes nombres sous Windows (processus) et Linux (conteneur) | rejouer le test de contrat dans le conteneur | G1-b | le manifeste note la plateforme ; la parité est exigée par plateforme, pas entre plateformes |
-| H4 | `SET LOCAL ROLE` fonctionne avec le pool psycopg (rôle remis à la fin de la transaction) | test sur base jetable | C5 (21) | une connexion dédiée par rôle (pools séparés) |
+| H4 | `SET LOCAL ROLE` fonctionne avec le pool psycopg (rôle remis à la fin de la transaction) | test sur base jetable | C5 (21) — **vérifiée le 2026-11-28** (`tests/db/test_database_roles.py`) | une connexion dédiée par rôle (pools séparés) |
 | H5 | Optuna `RDBStorage` accepte un schéma dédié (`options=-csearch_path=optuna`) | test sur base jetable | F2 | stockage en mémoire + persistance de chaque essai dans `backtest_run` |
 | H6 | WebAuthn (Windows Hello) fonctionne sur `http://127.0.0.1:3000` (contexte considéré sûr par les navigateurs) | essai dans le navigateur d'Exhorte | C6 (21) | phrase secrète hachée (Argon2id) comme seul geste renforcé |
 | H7 | On peut empêcher `mt5.initialize` de lancer un terminal (vérification du processus avant, du parent après) | essai avec MetaTrader fermé | G4 | le worker de lecture n'appelle `initialize` que sur ordre du gestionnaire, qui garantit le terminal ; incident sinon |
@@ -460,5 +460,5 @@ rapports). Un artefact est cité en base par son empreinte SHA-256 et son chemin
 | Portefeuille : « agrégation entre stratégies » sans place précise | `domain/portfolio` dans le noyau, port `DeploymentGate` | limite financière = noyau |
 | File d'exécution des backtests « en service » | `research.job` + workers + exécuteurs éphémères | isolation des pannes et des ressources |
 | Rien sur les migrations au démarrage | `serve` n'applique plus de migration (A9) | constat du 2026-11-26 |
-| `agent_task`, `agent_action` au lot F3, « forme à définir » | forme définie (16 §4.2), migration `0009` au lot F3 | les contrats sont posés avant le code |
+| `agent_task`, `agent_action` au lot F3, « forme à définir » | forme définie (16 §4.2), migration `0010` au lot F3 | les contrats sont posés avant le code |
 | Écrans : 8 espaces | 17 écrans dans 4 espaces de travail (18) | demande de la mission |

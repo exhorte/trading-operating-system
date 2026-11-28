@@ -60,7 +60,7 @@ autre solution. **RETIRE** : retiré après migration et validation.
 | Lecture `SIMULATED` de `wire.py` | `infrastructure/mt5/wire.py` | **RETIRE** | quand tous les agents sont en 1.15 | J1 | — |
 | Frontière moteur, manifeste, `run_backtest` | `platform/engine/` | **REUSE** + extension | coûts, barres, exécuteur séparé, live | E2, G2 | test de contrat vert |
 | `TradingOsStrategy` | `platform/sdk/strategy.py` | **REFACTOR** (additif) | manifeste, paramètres, sorties, état, vue du compte | C3-b | test de contrat vert |
-| Schéma `research` (`0007`) | migration | **REUSE** | complété par `0008`–`0010` | C5… | 89 tests verts |
+| Schéma `research` (`0007`) | migration | **REUSE** | complété par `0008`–`0011` | C5… | 89 tests verts |
 | Ancien cockpit (7 écrans) | `app/(cockpit)/…` | **REFACTOR** | socle gardé (client API, temps réel, design) ; navigation refaite ; `/setups` retiré après D4/G3 ; `/risk`, `/account`, `/settings`, `/system`, `/journal` déplacés (redirections) | H0–H6 | 18 |
 | Tables héritées `envelopes`, `legacy_execution_commands`, `account_settings`, `command_acks` | `public` | **RETIRE** | scripts `migrations/manual/` existants | J1 | sauvegarde + accord |
 | Tables `backtest_*`, `holdout_*` (vraie base) | `public` | **RETIRE** | inventaire au lot I2, script manuel | J1 | sauvegarde + accord |
@@ -89,7 +89,7 @@ flowchart LR
 | **M2** | stratégies enregistrées, données, backtests, expériences, robustesse ; S01/S02 portées et en parité | aucun | non |
 | **M3** | hôtes, client d'exécution, déploiements, portefeuille, gestionnaire de terminaux ; essais en `SIMULATION` et `PAPER` sur faux terminal | aucun | non |
 | **I1** | scénario d'acceptation automatisé de bout en bout | aucun | non |
-| **I2** | premier `serve` de la branche sur la vraie base ; migrations `0007`→`0010` ; `PAPER` sur données live | la branche remplace `main` sur le poste pendant l'essai (`main` reste intact, retour possible) | **oui** |
+| **I2** | premier `serve` de la branche sur la vraie base ; migrations `0007`→`0011` ; `PAPER` sur données live | la branche remplace `main` sur le poste pendant l'essai (`main` reste intact, retour possible) | **oui** |
 | **M4** | S01 en `PAPER` à côté de l'ancien S01 sur la démo (ombre, §5.4), puis bascule : déploiement S01 `DEMO`, ancien chemin coupé | la démo est pilotée par la plateforme | **oui** (autorisation `DEMO`, approbation de S01, dérogation éventuelle §3.1) |
 | **M5** | nouveau cockpit, écran par écran, à mesure que l'API existe | — | non |
 | **M6** | retraits (banc, modes, tables héritées, scripts) | — | **oui** pour tout ce qui est destructif |
@@ -156,7 +156,7 @@ Un test d'architecture fige la liste actuelle : **aucun cycle nouveau** n'est ad
 | Étape | Retour arrière |
 |---|---|
 | M0–M3, M5 | la branche n'est pas fusionnée : `main` reste l'application ; rien à défaire sur le poste |
-| I2 (migrations sur la vraie base) | restauration du dump vérifié pris par `db migrate` (procédure 19 §9) ; les migrations étant additives, l'ancien code de `main` fonctionne aussi sur la base migrée (à vérifier par un test : suite de `main` contre une base migrée en `0010`) |
+| I2 (migrations sur la vraie base) | restauration du dump vérifié pris par `db migrate` (procédure 19 §9) ; les migrations étant additives, l'ancien code de `main` fonctionne aussi sur la base migrée (à vérifier par un test : suite de `main` contre une base migrée en `0011`) |
 | M4 (bascule de S01) | arrêter le déploiement S01 (`drain`), réactiver `STRATEGY_S01_SYMBOLS` : l'ancien chemin reprend ; les positions ouvertes restent gérées par le noyau dans les deux cas |
 | Montée de Nautilus (U1) | réinstaller la version précédente (empreinte dans chaque manifeste) |
 | M6 (retraits) | seulement après sauvegarde ; un retrait de code se défait par Git ; un retrait de table, par restauration |

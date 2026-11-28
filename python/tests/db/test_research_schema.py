@@ -183,11 +183,11 @@ async def test_the_migration_only_adds_and_touches_no_existing_table(pg_server: 
         with psycopg.connect(url, autocommit=True) as c:
             before = c.execute(snapshot).fetchall()
             assert c.execute("SELECT to_regnamespace('research') IS NULL").fetchone() == (True,)
-        assert await migrate(url) == ["0007"]
+        assert await migrate(url, target="0007") == ["0007"]
         with psycopg.connect(url, autocommit=True) as c:
             assert c.execute(snapshot).fetchall() == before  # not one public column added, removed or retyped
             assert count(c, "SELECT count(*) FROM pg_tables WHERE schemaname = 'research'") >= 12
-        assert await migrate(url) == []
+        assert await migrate(url, target="0007") == []
     finally:
         pg_server.drop_database(name)
 
@@ -430,8 +430,9 @@ def test_an_agent_can_propose_and_queue_and_run_simulated_deployments(conn: psyc
         )
         add_version(conn, "v_agent", strategy="s_agent", kind="agent")
         add_config(conn, "c_agent", "v_agent")
-        add_status(conn, "v_agent", "DRAFT", "agent")
-        add_status(conn, "v_agent", "BACKTESTED", "agent")
+        add_status(
+            conn, "v_agent", "DRAFT", "agent"
+        )  # since 0008 an agent records DRAFT only (evidence is not its to claim)
         conn.execute(
             "INSERT INTO research.experiment (experiment_id, kind, title, hypothesis, protocol, planned_trials, author_kind, author)"
             " VALUES ('e_agent', 'backtest', 't', 'h', '{}', 1, 'agent', 'agent:a1')"
@@ -441,7 +442,7 @@ def test_an_agent_can_propose_and_queue_and_run_simulated_deployments(conn: psyc
         conn.execute("UPDATE research.deployment SET status = 'running' WHERE deployment_id = 'dp_agent'")
     assert conn.execute(
         "SELECT status FROM research.strategy_version_current WHERE version_id = 'v_agent'"
-    ).fetchone() == ("BACKTESTED",)
+    ).fetchone() == ("DRAFT",)
 
 
 @pytest.mark.parametrize(
@@ -525,7 +526,7 @@ def test_research_workers_register_data_and_finish_runs_but_never_authorize_or_a
             "UPDATE research.backtest_run SET status = 'completed', finished_at = now(), engine_name = 'nautilus_trader',"
             " engine_version = '2.0.0rc9', manifest = '{}', manifest_sha256 = repeat('d', 64) WHERE run_id = 'r_w'"
         )
-        add_status(conn, "v1", "VALIDATED", "system")
+        add_status(conn, "v1", "BACKTESTED", "system")  # VALIDATED is the owning role's since 0008
         add_deployment(conn, "dp_w", "PAPER")
         assert (
             count(conn, "SELECT count(*) FROM research.backtest_run WHERE partition = 'FINAL_TEST'") == 1

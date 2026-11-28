@@ -18,7 +18,7 @@ Pour un document, « IT (document) » veut dire écrit et relu, pas construit. L
 | Architecture cible complète | IT (document) | `13_COMPLETE_TARGET_ARCHITECTURE.md` (complète 09) |
 | Arborescence cible | IT (document) | `14_TARGET_REPOSITORY_STRUCTURE.md` |
 | Contrats et interfaces (ports, SDK, protocole des hôtes, travaux, API, événements, erreurs) | IT (document) | `15_MODULE_CONTRACTS_AND_INTERFACES.md` |
-| Modèle de données et migrations `0008`–`0011` | IT (document) | `16_DATA_MODEL_AND_DATABASE_DESIGN.md` |
+| Modèle de données et migrations `0008`–`0012` | IT (document) | `16_DATA_MODEL_AND_DATABASE_DESIGN.md` |
 | Parcours de bout en bout (flux 1 à 8, arrêt, reprise) | IT (document) | `17_END_TO_END_WORKFLOWS.md` |
 | Architecture du cockpit (17 écrans) | IT (document) | `18_COCKPIT_PRODUCT_ARCHITECTURE.md` |
 | Sécurité et gouvernance | IT (document) | `19_SECURITY_AND_GOVERNANCE_ARCHITECTURE.md` |
@@ -31,7 +31,7 @@ Pour un document, « IT (document) » veut dire écrit et relu, pas construit. L
 | Livrable | Niveau | Ce qui existe / ce qui manque | Lot |
 |---|---|---|---|
 | Open Source Ecosystem Research, Dependency Register, License Compliance | IT (document) | `docs/opensource/` (registre et décisions complétés le 2026-11-26) | — |
-| Socle (file de travaux, artefacts, `serve` sans migration) | NI | conçu (13 A4, A9 ; 15 §1.1, §3) | C5 |
+| Socle (file de travaux, artefacts, `serve` sans migration) | **IT** (2026-11-28) | `serve` refuse une migration en attente ; `db migrate` exige `--backup` (archive contrôlée) ou une raison écrite ; file `research.job` (bail, idempotence, tentatives bornées, `SKIP LOCKED`, `NOTIFY`) et `python -m trading_os worker` (rôle `tradingos_research`, priorité basse, fenêtres de calme) ; `ArtifactStore` (empreinte, écrit une fois, liens et jonctions refusés) ; `shared/hashing.py` ; identifiants ULID ; tests d'architecture (noyau indépendant, aucun cycle nouveau). Le seul type de travail déclaré est `system.noop` : les autres viennent avec leurs lots. Le cœur n'écoute pas encore `NOTIFY` (E2) | C5 |
 | Gouvernance (principaux, capacités, geste renforcé) | NI | conçue (19, ADR 0052) | C6 |
 | Strategy API (SDK) | **PI** | `TradingOsStrategy.enter()`, dimensionnement imposé, décisions et défauts enregistrés ; testé en backtest. Manquent : manifeste `strategy.toml`, paramètres typés, sorties, état, vue du compte | C3-b |
 | Risk Integration | **PI** | `LocalRiskGate` : verrous, allocation, dimensionnement. **Manque la décision complète du noyau** (12 E2) ; décision du cœur en live ; portefeuille | C7, G2, G3 |
@@ -52,7 +52,7 @@ Pour un document, « IT (document) » veut dire écrit et relu, pas construit. L
 | Gestionnaire de terminaux MT5 (R16) | NI | conçu (13 A10) | G4 |
 | Un seul mode (ADR 0044) | NI | accepté, à construire | K1 |
 | Nouveau Cockpit | NI | conçu (18) ; bibliothèques choisies | H0–H6 |
-| Database Schema, Migrations | **IT (schéma `research`) / non appliquée** | `0007` testée (89 tests relancés le 2026-11-26) ; `0008`–`0011` conçues | C5, C6, F3, G2, J1, I2 |
+| Database Schema, Migrations | **IT (schéma `research`, `0008` partie 1) / non appliquées** | `0007` et `0008` partie 1 (travaux, historique des jeux, conclusions, schéma `optuna`, statuts resserrés, `events` et `command_transitions` en ajout seul) testées sur base jetable ; `0009` (gouvernance, C6), `0010`–`0012` conçues | C6, F3, G2, J1, I2 |
 | Tests | **PI** | 20 tests de plateforme + 89 de `0007`, verts le 2026-11-26 ; suite complète 4 000 passés (même jour) | chaque lot |
 | Documentation | **PI** | conception complète (12–21) ; charte et `context/README.md` avec bandeau, réécriture au lot J1 | J1 |
 | Operational Runbooks | NI | — | J1 |

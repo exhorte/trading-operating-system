@@ -244,6 +244,31 @@ def test_a_throwaway_database_migrates_without_a_backup_on_a_written_reason(
     assert "WITHOUT a backup" in captured.err and "applied: 0007" in captured.out
 
 
+@pytest.mark.db
+def test_a_worker_runs_one_job_as_the_research_role_and_exits(
+    fresh_database_url: str,
+    configure: Callable[[str | None], None],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(fresh_database_url)
+    monkeypatch.setattr("trading_os.runtime.process.lower_own_priority", lambda: True)  # not the test runner's priority
+    with psycopg.connect(fresh_database_url, autocommit=True) as connection:
+        connection.execute(
+            "INSERT INTO research.job (job_id, kind, payload, idempotency_key, principal_kind, principal_id)"
+            " VALUES ('job_smoke', 'system.noop', '{\"note\": \"smoke\"}', 'smoke', 'human', 'exhorte')"
+        )
+    assert main(["worker", "--once"]) == 0
+    assert "ran one job" in capsys.readouterr().out
+    with psycopg.connect(fresh_database_url, autocommit=True) as connection:
+        row = connection.execute(
+            "SELECT status, result, lease_owner FROM research.job WHERE job_id = 'job_smoke'"
+        ).fetchone()
+    assert row == ("succeeded", {"echo": "smoke"}, None)
+    assert main(["worker", "--once"]) == 0
+    assert "no job to run" in capsys.readouterr().out
+
+
 def test_an_old_backup_is_refused(tmp_path: Path) -> None:
     import os
 

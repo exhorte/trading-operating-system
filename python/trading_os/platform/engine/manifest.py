@@ -7,21 +7,13 @@ exactly as the engine receives them; ``code_hash`` covers file paths and content
 from __future__ import annotations
 
 import hashlib
-import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
 
+from trading_os.shared.hashing import canonical_json, sha256_text, tree_hash
 
-def canonical_json(value: Any) -> str:
-    if is_dataclass(value) and not isinstance(value, type):
-        value = asdict(value)
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
-
-
-def sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+__all__ = ["canonical_json", "code_hash", "config_hash", "manifest_hash", "quotes_hash", "sha256_text"]
 
 
 def config_hash(config: Any) -> str:
@@ -38,11 +30,7 @@ def quotes_hash(ts_ns: Sequence[int], bids: Sequence[float], asks: Sequence[floa
 
 
 def code_hash(files: Iterable[Path], root: Path) -> str:
-    digest = hashlib.sha256()
-    for path in sorted(Path(p) for p in files):
-        digest.update(path.resolve().relative_to(root.resolve()).as_posix().encode("utf-8") + b"\0")
-        digest.update(path.read_bytes() + b"\0")
-    return digest.hexdigest()
+    return tree_hash(files, root)
 
 
 def manifest_hash(manifest: Mapping[str, Any]) -> str:

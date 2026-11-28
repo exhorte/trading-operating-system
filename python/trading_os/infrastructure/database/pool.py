@@ -16,6 +16,7 @@ test configuration both select the Selector loop, and nothing in this package sp
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -57,14 +58,40 @@ def jsonb(value: Any) -> Jsonb:
     return Jsonb(value)
 
 
+_ROLE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+_SETTING_NAME = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$")
+
+
+def _checked_role(role: str) -> str:
+    if not _ROLE_NAME.match(role):
+        raise ValueError(f"not a role name: {role!r}")
+    return role
+
+
 class Database:
-    def __init__(self, url: str, *, min_size: int = 1, max_size: int = 8, connect_timeout: float = 5.0) -> None:
+    def __init__(
+        self,
+        url: str,
+        *,
+        min_size: int = 1,
+        max_size: int = 8,
+        connect_timeout: float = 5.0,
+        role: str | None = None,
+    ) -> None:
+        """``role``: a privilege role every session of this pool takes (``SET ROLE``) — a research worker runs as
+        ``tradingos_research`` so that the database's own rules (migration 0007, 0008) apply to it, not only the code's."""
         self._url = url
         self._pool: AsyncConnectionPool[AsyncConnection[DictRow]] | None = None
         self._min_size = min_size
         self._max_size = max_size
         self._connect_timeout = connect_timeout
+        self._role = _checked_role(role) if role is not None else None
         self.health = DatabaseHealth()
+
+    async def _configure(self, conn: AsyncConnection[DictRow]) -> None:
+        if self._role is not None:
+            await conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(self._role)))
+            await conn.commit()
 
     # ------------------------------------------------------------------------------------------ lifecycle
     async def open(self) -> None:
@@ -83,6 +110,7 @@ class Database:
                 "connect_timeout": int(self._connect_timeout),
             },
             check=AsyncConnectionPool.check_connection,
+            configure=self._configure,
             name="trading-os",
         )
         await self._pool.open(wait=False)
@@ -127,9 +155,21 @@ class Database:
             raise self._failed(error) from error
 
     @asynccontextmanager
-    async def transaction(self) -> AsyncIterator[AsyncConnection[DictRow]]:
-        """Statements inside commit together or not at all."""
+    async def transaction(
+        self, *, role: str | None = None, settings: Mapping[str, str] | None = None
+    ) -> AsyncIterator[AsyncConnection[DictRow]]:
+        """Statements inside commit together or not at all.
+
+        ``role`` and ``settings`` hold for this transaction only (``SET LOCAL ROLE``, ``set_config(…, true)``): the API runs an agent's
+        request under ``tradingos_agent`` with ``tradingos.principal_id`` set, and the pooled connection is the owner's again
+        afterwards (ADR 0052; checked by ``tests/db/test_database_roles.py``)."""
         async with self.connection() as conn, conn.transaction():
+            if role is not None:
+                await conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(_checked_role(role))))
+            for name, value in (settings or {}).items():
+                if not _SETTING_NAME.match(name):
+                    raise ValueError(f"not a custom setting name: {name!r}")
+                await conn.execute("SELECT set_config(%s, %s, true)", (name, value))
             yield conn
 
     async def fetch_all(self, sql: Query, params: Params = None) -> list[Row]:

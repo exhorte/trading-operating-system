@@ -60,7 +60,7 @@ code, les deux s'appellent `account_environment` et `deployment_environment` ; j
 | `position_opens`, `closed_trades`, `position_scans` | Positions | `(account_id, broker_position_id)` | ajout / upsert | permanente | gardées ; propriété par déploiement via la commande |
 | `risk_lockouts`, `kill_switch_acks` | Risk | `lockout_id` | ajout + accusé | permanente | gardées |
 | `trading_day_anchors`, `trading_week_anchors`, `provider_loss_references` | Risk / Providers | composites | ajout (`ON CONFLICT DO NOTHING`) | permanente | gardées |
-| `trade_captures` | Journal | `(account, position, kind)` | écrit une fois (ADR 0009) | permanente | gardée |
+| `trade_captures` | Journal | `(account, position, kind)` | écrit une fois (ADR 0010) | permanente | gardée |
 | `setup_proposals`, `strategy_evaluations` | Strategy (historique) | composites | ajout | permanente | gardées en lecture après le portage de S01/S02 |
 | `events` | Journal & Audit | `event_id` | ajout (`ON CONFLICT DO NOTHING`, convention) | permanente | **ajout seul tenu par la base** (§4.1) |
 | `incidents` | Platform Core | `incident_id` | mise à jour (résolution) | permanente | gardée |
@@ -99,6 +99,14 @@ Numérotation **indicative tant qu'aucune n'est appliquée** ; une fois appliqu�
 (empreinte vérifiée par le migrateur). Toutes sont **additives** ; aucune ne supprime ni ne renomme une colonne existante.
 
 ### 4.1 `0008_platform_foundation.sql` (lots C5, C6)
+
+> **Partie 1 construite le 2026-11-28 (lot C5)**, testée sur base jetable, non appliquée à la vraie base : travaux, `dataset_status`,
+> `experiment_conclusion`, schéma `optuna`, statuts resserrés, `events` et `command_transitions` en ajout seul. Précisions par rapport à
+> ce qui suit : le nom d'un `kind` est contraint (`famille.nom[:variante]`) ; un travail terminé exige `finished_at` ; `dataset_status`
+> n'est écrit que par le propriétaire ; `tradingos_research` ne met en file qu'au nom d'un agent ou du système, jamais d'un humain. Le
+> schéma `governance` (décrit ci-dessous) vient avec le lot C6, dans une migration à part, **`0009_governance.sql`**, puisque `0008` est
+> testée et commitée ; les suivantes sont renumérotées en conséquence le 2026-11-28 : agents `0010`, lien déploiement-exécution `0011`,
+> rétention `0012`.
 
 **Travaux**
 
@@ -170,7 +178,7 @@ INSERT pour les deux rôles (RLS : un agent n'écrit que des propositions).
 le dépôt fait partie du lot). `TRUNCATE` reste au seul propriétaire (la fixture des tests l'utilise). `risk_decisions` et `trade_intents`
 suivront au lot G3 si la même vérification le permet (la colonne `consumed_by_command_id` sera alors la seule modifiable, une fois).
 
-### 4.2 `0009_agents.sql` (lot F3)
+### 4.2 `0010_agents.sql` (lot F3)
 
 | Table | Colonnes principales | Verrous | Droits agent |
 |---|---|---|---|
@@ -180,7 +188,7 @@ suivront au lot G3 si la même vérification le permet (la colonne `consumed_by_
 | `research.agent_task_status` | identité, `task_id`, `status`, `actor_kind`, `actor`, `note`, `recorded_at` | ajout seul | — |
 | `research.agent_action` | `action_id`, `task_id`, `agent_id`, `tool`, `capability`, `request_sha256`, `request_summary jsonb` (≤ 8 Kio), `response_status`, `response_summary jsonb`, `objects text[]`, `job_ids text[]`, `started_at`, `finished_at` | ajout seul ; **écrit par le cœur seulement** | SELECT (soi-même) |
 
-### 4.3 `0010_deployment_execution_link.sql` (lots G2, G3)
+### 4.3 `0011_deployment_execution_link.sql` (lots G2, G3)
 
 | Changement | Détail | Pourquoi |
 |---|---|---|
@@ -192,7 +200,7 @@ suivront au lot G3 si la même vérification le permet (la colonne `consumed_by_
 | `research.deployment_state` | `(deployment_id, seq)` clé, `state jsonb` (≤ 1 Mio), `state_sha256`, `schema_version`, `saved_at` | ajout seul ; les 50 derniers gardés (purge manuelle) |
 | `research.paper_fill` | `fill_id`, `deployment_id`, `client_order_id`, `instrument`, `side`, `qty numeric`, `price numeric`, `commission numeric`, `ts`, `position_ref` | ajout seul ; RLS : déploiement `PAPER` seulement |
 
-### 4.4 `0011_market_retention.sql` (lot J1)
+### 4.4 `0012_market_retention.sql` (lot J1)
 Si TimescaleDB est présente : politique de rétention de 30 jours sur `ticks`, compression des segments de `candles` de plus de 30 jours.
 **Sur accord** (c'est une suppression de données de marché live ; les jeux de recherche, eux, sont dans le catalogue).
 
@@ -201,7 +209,7 @@ Si TimescaleDB est présente : politique de rétention de 30 jours sur `ticks`, 
 2. `python -m trading_os db migrate` : sauvegarde `pg_dump` **vérifiée** (restauration d'essai), puis migrations, chacune dans sa
    transaction, sous verrou consultatif (existant).
 3. `serve` refuse de démarrer (`migration_pending`) tant qu'une migration attend.
-4. Sur la vraie base : seulement sur accord d'Exhorte (lot I2), la première fois `0007` à `0010` ensemble ou une par une, selon ce qui est
+4. Sur la vraie base : seulement sur accord d'Exhorte (lot I2), la première fois `0007` à `0011` ensemble ou une par une, selon ce qui est
    construit.
 
 ---

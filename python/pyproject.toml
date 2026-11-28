@@ -37,6 +37,7 @@ platform = [
     "optuna==5.1.0",
     "polars==2.2.0",
     "pyarrow==26.0.1",
+    "pandas==3.1.1",  # imported by platform/engine/backtest.py; came only through Nautilus before lot C5
 ]
 
 [project.scripts]

@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # Database. No default: the password is not in the code. scripts/start.ps1 writes it to .env.
     database_url: SecretStr | None = None
 
+    # Research workers (ADR 0051, lot C5). ``None`` = the machine's cores minus two (at least one): the core keeps its share.
+    research_max_parallel: int | None = Field(default=None, ge=1)
+    # Hours when heavy jobs (backtests, studies) are not claimed: ``HH:MM-HH:MM`` separated by commas, in the zone below. Empty = never.
+    research_quiet_windows: str = ""
+    research_quiet_timezone: str = "Europe/Paris"
+
     # MT5. False = simulated mode (FakeMt5.demo): no terminal; the worker process still runs, against an in-memory one.
     mt5_enabled: bool = True
     trading_mode: TradingMode = TradingMode.OBSERVE

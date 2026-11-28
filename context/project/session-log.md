@@ -6,6 +6,22 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-11-27 et 28 (**lot C5 : le socle de la plateforme**)
+
+Sur l'accord d'Exhorte (« oui, lance C5 »), après les commits du lot C4 (`ecbb4a1`) et de la conception (`e64873a`) :
+- `serve` ne migre plus : il refuse de démarrer (`migration_pending`) si une migration attend ou a dérivé ; `db migrate` exige
+  `--backup <pg_dump -Fc>` (archive contrôlée : présente, non vide, signature `PGDMP`, moins de 6 h) ou `--no-backup "<raison>"` ; le
+  lanceur passe la sauvegarde qu'il vient de prendre (`e7c1b8c`).
+- Migration `0008` partie 1 : `research.job`, `dataset_status`, `experiment_conclusion`, schéma `optuna`, statuts au-dessus de `DRAFT`
+  retirés aux agents (et `VALIDATED` aux workers), `events` et `command_transitions` en ajout seul. Trois tests de `0007` adaptés.
+- `runtime/jobs/` (types, file, worker, fenêtres de calme), `python -m trading_os worker` sous le rôle `tradingos_research`, priorité
+  basse ; `ArtifactStore` (jonctions et liens refusés) ; `shared/hashing.py` ; identifiants ULID ; `transaction(role=…)` (H4 vérifiée) ;
+  tests d'architecture « noyau indépendant » et « aucun cycle nouveau » (25 cycles connus figés) ; `pandas` déclaré.
+- La gouvernance aura sa migration `0009` ; agents, lien et rétention deviennent `0010`, `0011`, `0012`.
+- Constat : Docker Desktop était arrêté ; PostgreSQL 19 local suffit aux tests (grappe jetable de la suite).
+
+Pas fait : aucune migration de la vraie base, aucun redémarrage du cœur, aucun `push`. Prochain lot : C6 (gouvernance).
+
 ## 2026-11-26, soir (**conception intégrale de la plateforme : documents 12 à 21, ADR 0051 à 0053**)
 
 Mission d'Exhorte « Conception intégrale de la nouvelle plateforme Trading OS » : concevoir tout le système avant de poursuivre D1, D2…
