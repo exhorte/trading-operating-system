@@ -839,6 +839,40 @@ export interface GateResult {
   state: "open" | "blocked";
   detail: string;
 }
+export interface GestureOut {
+  gestureId: string;
+  principalId: string;
+  op: string;
+  target: string;
+  outcome: string;
+  reason: string | null;
+  issuedAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+}
+export interface GestureProofOut {
+  gestureId: string;
+  expiresAt: string;
+}
+export interface GestureRequest {
+  /** "METHOD /api/…/{param}" — the route template of the act */
+  op: string;
+  /** the real path of the act */
+  target: string;
+  /** SHA-256 of the exact bytes of the body to be sent */
+  payloadSha256: string;
+  passphrase: string;
+}
+export interface GrantOut {
+  id: string;
+  principalId: string;
+  capabilities: string[];
+  issuedAt: string;
+  expiresAt: string;
+  issuedBy: string;
+  revokedAt: string | null;
+  revokedBy: string | null;
+}
 export interface GridTierInput {
   levelPercent: number;
   riskPercent?: number | null;
@@ -1119,6 +1153,14 @@ export interface OrderBlock {
   detectedAt: string;
 }
 export type OrderKind = "market" | "limit" | "stop";
+export interface PassphraseChangeRequest {
+  currentPassphrase: string;
+  newPassphrase: string;
+}
+export interface PassphraseStatus {
+  set: boolean;
+  updatedAt: string | null;
+}
 export interface PendingOrder {
   orderId: string;
   accountId: string;
@@ -1312,6 +1354,12 @@ export interface ReviewRequest {
   rationale?: string;
   validForSeconds?: number;
   intentId?: string | null;
+}
+export interface RevokeRequest {
+  reason?: string;
+}
+export interface RevokeResult {
+  revoked: boolean;
 }
 /** What a new trade may risk right now, and why — every cap that was weighed, the one that decided, the reason when the answer is no. Persisted with the decision (``RiskDecision.allowance``). */
 export interface RiskAllowance {
@@ -1737,6 +1785,13 @@ export interface WebSocketView {
   framesDropped: number;
   closedForOverflow: number;
 }
+export interface WhoAmI {
+  principalId: string;
+  kind: string;
+  capabilities: string[];
+  /** current_user of this request's statements: tradingos_agent for an agent */
+  databaseRole: string;
+}
 export interface WhyNoTrade {
   accountId: string | null;
   mode: AutonomyMode;
@@ -2105,6 +2160,62 @@ export interface Operations {
     body: undefined;
     response: ExecutionState;
   };
+  governance_gestures: {
+    method: "GET";
+    path: "/api/governance/gestures";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    response: GestureOut[];
+  };
+  governance_make_gesture: {
+    method: "POST";
+    path: "/api/governance/gestures";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: GestureRequest;
+    response: GestureProofOut;
+  };
+  governance_passphrase_status: {
+    method: "GET";
+    path: "/api/governance/passphrase";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    response: PassphraseStatus;
+  };
+  governance_change_passphrase: {
+    method: "POST";
+    path: "/api/governance/passphrase";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: PassphraseChangeRequest;
+    response: PassphraseStatus;
+  };
+  governance_tokens: {
+    method: "GET";
+    path: "/api/governance/tokens";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    response: GrantOut[];
+  };
+  governance_revoke_token: {
+    method: "POST";
+    path: "/api/governance/tokens/{grant_id}/revoke";
+    pathParams: { grant_id: string; };
+    query: Record<string, never>;
+    body: RevokeRequest;
+    response: RevokeResult;
+  };
+  governance_whoami: {
+    method: "GET";
+    path: "/api/governance/whoami";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    response: WhoAmI;
+  };
   guardian_last_report: {
     method: "GET";
     path: "/api/guardian";
@@ -2425,6 +2536,13 @@ export const OPERATIONS: { [K in OperationId]: { method: Operations[K]["method"]
   execution_run_reconciliation: { method: "POST", path: "/api/execution/reconciliation/run" },
   execution_state: { method: "GET", path: "/api/execution/state" },
   execution_submit: { method: "POST", path: "/api/execution/commands" },
+  governance_change_passphrase: { method: "POST", path: "/api/governance/passphrase" },
+  governance_gestures: { method: "GET", path: "/api/governance/gestures" },
+  governance_make_gesture: { method: "POST", path: "/api/governance/gestures" },
+  governance_passphrase_status: { method: "GET", path: "/api/governance/passphrase" },
+  governance_revoke_token: { method: "POST", path: "/api/governance/tokens/{grant_id}/revoke" },
+  governance_tokens: { method: "GET", path: "/api/governance/tokens" },
+  governance_whoami: { method: "GET", path: "/api/governance/whoami" },
   guardian_last_report: { method: "GET", path: "/api/guardian" },
   journal_captures: { method: "GET", path: "/api/journal/captures/{broker_position_id}" },
   journal_compliance: { method: "GET", path: "/api/journal/compliance" },

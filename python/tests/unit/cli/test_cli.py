@@ -269,6 +269,50 @@ def test_a_worker_runs_one_job_as_the_research_role_and_exits(
     assert "no job to run" in capsys.readouterr().out
 
 
+@pytest.mark.db
+def test_the_passphrase_is_typed_twice_in_a_terminal_and_never_printed(
+    fresh_database_url: str,
+    configure: Callable[[str | None], None],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(fresh_database_url)
+    typed = iter(["une phrase bien longue", "une phrase bien longuE"])
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": next(typed))
+    assert main(["governance", "set-passphrase"]) == 2  # the two differ
+    assert main(["governance", "status"]) == 0 and "not set" in capsys.readouterr().out
+    typed = iter(["une phrase bien longue", "une phrase bien longue"])
+    assert main(["governance", "set-passphrase"]) == 0
+    typed = iter(["pas la bonne", "une autre phrase longue", "une autre phrase longue"])
+    assert main(["governance", "set-passphrase"]) == 2  # changing needs the current one
+    out = capsys.readouterr()
+    assert "une phrase bien longue" not in out.out + out.err
+    assert main(["governance", "status"]) == 0 and "passphrase: set" in capsys.readouterr().out
+
+
+@pytest.mark.db
+def test_a_token_is_issued_in_a_terminal_after_the_passphrase_and_never_from_the_deny_list(
+    fresh_database_url: str,
+    configure: Callable[[str | None], None],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(fresh_database_url)
+    typed = iter(["une phrase bien longue"] * 2)
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": next(typed))
+    assert main(["governance", "set-passphrase"]) == 0
+    capsys.readouterr()
+    issue = ["governance", "issue-token", "--name", "research-01", "--capabilities", "read:platform,research:run"]
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "pas la bonne")
+    assert main(issue) == 2 and "wrong passphrase" in capsys.readouterr().err
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "une phrase bien longue")
+    assert main(issue) == 0
+    out = capsys.readouterr().out
+    assert "agent:research-01" in out and out.strip().splitlines()[-1].startswith("tosa_")
+    greedy = ["governance", "issue-token", "--name", "greedy", "--capabilities", "finance:halt"]
+    assert main(greedy) == 2 and "can never hold finance:halt" in capsys.readouterr().err
+
+
 def test_an_old_backup_is_refused(tmp_path: Path) -> None:
     import os
 

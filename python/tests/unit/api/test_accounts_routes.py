@@ -13,6 +13,8 @@ from tests.support.api import Api, create_second, detach_first, make_api, new_ac
 from tests.support.core import MemoryCredentialStore
 from tests.support.harness import Harness
 
+RULES = "/api/accounts/{account_id}/rules"  # a strengthened gesture since ADR 0052 (lot C6)
+
 pytestmark = pytest.mark.db
 
 SENTINEL = "S3NTINEL-must-never-leave-this-request-7f3a"
@@ -405,7 +407,7 @@ async def test_new_rules_apply_at_once_when_no_session_is_in_progress(api: Api) 
     rules = overview["resolution"]["rules"]
     rules["riskProfile"]["maxRiskPerTradePercent"] = 0.5
     api.core.h.clock.advance(seconds=5)
-    created = await api.post(f"/api/accounts/{account.id}/rules", rules)
+    created = await api.post_with_gesture(RULES, f"/api/accounts/{account.id}/rules", rules)
     assert created.status_code == 201 and created.json()["deferred"] is False
     after = (await api.get(f"/api/accounts/{account.id}/rules")).json()
     assert after["resolution"]["rules"]["riskProfile"]["maxRiskPerTradePercent"] == 0.5
@@ -422,7 +424,7 @@ async def test_a_change_made_mid_session_waits_for_the_next_trading_day_and_can_
     rules = (await api.get(f"/api/accounts/{account.id}/rules")).json()["resolution"]["rules"]
     rules["riskProfile"]["maxRiskPerTradePercent"] = 5.0  # the exact move the anti-tilt rule exists to stop
     api.core.h.clock.advance(seconds=5)
-    created = (await api.post(f"/api/accounts/{account.id}/rules", rules)).json()
+    created = (await api.post_with_gesture(RULES, f"/api/accounts/{account.id}/rules", rules)).json()
     assert created["deferred"] is True and created["deferralReasons"][0]["code"] == "open_positions"
     in_force = (await api.get(f"/api/accounts/{account.id}/rules")).json()["resolution"]
     assert in_force["rules"]["riskProfile"]["maxRiskPerTradePercent"] != 5.0
@@ -450,7 +452,7 @@ async def test_the_rules_overview_answers_what_a_change_would_do_before_it_is_ma
     rules = before["resolution"]["rules"]
     rules["riskProfile"]["maxRiskPerTradePercent"] = 5.0
     api.core.h.clock.advance(seconds=5)
-    created = (await api.post(f"/api/accounts/{account.id}/rules", rules)).json()
+    created = (await api.post_with_gesture(RULES, f"/api/accounts/{account.id}/rules", rules)).json()
     assert created["deferralReasons"] == during["reasons"]  # the preview and the save are one decision
     versions = (await api.get(f"/api/accounts/{account.id}/rules")).json()["versions"]
     assert versions[0]["versionId"] == created["versionId"]  # newest first

@@ -536,8 +536,9 @@ tué : run `failed`, `error.code = timeout`.
   événements `job.*`.
 - **Geste renforcé** (phrase secrète seule, décision du 2026-11-28) : en deux temps — `POST /api/governance/gestures {op, target,
   payloadSha256, passphrase}` → preuve `{gestureId, expiresAt}` (120 s) ; l'opération est ensuite appelée avec l'en-tête
-  `X-TradingOS-Gesture: <gestureId>`, qui la consomme. `op` est l'identifiant d'opération de l'API, `target` le chemin de la requête,
-  `payloadSha256` l'empreinte du JSON canonique du corps (`shared/hashing.sha256_json`).
+  `X-TradingOS-Gesture: <gestureId>`, qui la consomme. **Construit au lot C6** : `op` = `"MÉTHODE /chemin/modèle"` (par exemple
+  `POST /api/accounts/{account_id}/rules`), `target` = le chemin réel, `payloadSha256` = SHA-256 **des octets exacts du corps** envoyé
+  (pas d'une forme canonique : le client hache ce qu'il envoie, le cœur ce qu'il reçoit).
 
 ### 6.2 Stratégies, versions, configurations — `/api/strategies`
 
@@ -662,8 +663,8 @@ Les 75 routes existantes (`/api/accounts`, `/api/active-account`, `/api/risk`, `
 | Méthode | Chemin | Capacité | Réponse |
 |---|---|---|---|
 | GET | `/governance/principals` | humain | → principaux, capacités, jetons (sans valeur) |
-| POST | `/governance/tokens` | `governance:tokens` + geste | `{principalId, capabilities, expiresAt}` → jeton **une fois** en clair |
-| POST | `/governance/tokens/{tokenId}/revoke` | humain, sans geste | → révoqué |
+| GET | `/governance/tokens` | `governance:tokens` | → les droits émis (id, principal, capacités, échéance, révocation), **jamais une valeur**. Un jeton s'émet **au terminal** (`python -m trading_os governance issue-token`, après la phrase secrète), jamais par l'API : un secret entre, il ne sort pas (invariant `tests/architecture/test_invariants.py`, lot C6) |
+| POST | `/governance/tokens/{grantId}/revoke` | humain, sans geste | → révoqué |
 | POST | `/governance/gestures` | humain | `{op, target, payloadSha256, passphrase}` → preuve `{gestureId, expiresAt}` ; refus `gesture_invalid`, `gesture_locked`, `passphrase_not_set` |
 | GET | `/governance/gestures` | `read:audit` | → historique des gestes (jamais la phrase) |
 | GET | `/governance/passphrase` | humain | → `{set: bool, updatedAt}` |

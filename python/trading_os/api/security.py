@@ -21,20 +21,31 @@ machine (ADR 0013).
 
 The decision is a pure function so it is tested without a server; the middleware is plain ASGI (not ``BaseHTTPMiddleware``) so
 that the same code guards HTTP and WebSocket scopes.
+
+**Principals (ADR 0052, lot C6).** A call with the cockpit token is the owner's (``human:owner``). A call with an agent's capability
+token (``tosa_…``) is that agent's: it is looked up by digest, needs no ``Origin`` (an agent is not a browser) but is refused with a
+foreign one (a web page must not drive it), and every database statement it causes runs under ``tradingos_agent``. Either way the
+principal is put in ``scope["state"]``; ``api/capabilities.py`` then checks the route's capability.
 """
 
 from __future__ import annotations
 
 import hmac
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from enum import StrEnum
 from urllib.parse import parse_qs
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from trading_os.governance.principals import OWNER, Principal, database_role
+from trading_os.governance.tokens import looks_like_a_token
+from trading_os.infrastructure.database.pool import acting_as
+
 logger = logging.getLogger(__name__)
+
+TokenResolver = Callable[[str], Awaitable[Principal | None]]
 
 OPEN_PATHS = frozenset({"/api/system/health"})
 _READS = frozenset({"GET", "HEAD"})
@@ -46,9 +57,11 @@ class Verdict(StrEnum):
     NO_TOKEN_CONFIGURED = "no_token_configured"
     ORIGIN_REFUSED = "origin_refused"
     TOKEN_REFUSED = "token_refused"
+    AGENT_TOKEN_REFUSED = "agent_token_refused"
 
 
 REFUSALS = {
+    Verdict.AGENT_TOKEN_REFUSED: "Jeton d'agent refusé : inconnu, révoqué ou expiré.",
     Verdict.NO_TOKEN_CONFIGURED: (
         "Le cœur n'a pas de jeton du cockpit : TRADINGOS_COCKPIT_TOKEN manque dans .env "
         "(scripts/start.ps1 l'écrit) — relance le cœur après l'avoir ajouté."
@@ -122,16 +135,43 @@ class AccessGuardMiddleware:
     """Applies ``evaluate_access`` to every HTTP and WebSocket request. Must sit *inside* the CORS middleware, so that a
     preflight is answered before it is judged and a refusal still carries the headers a browser needs to read it."""
 
-    def __init__(self, app: ASGIApp, *, token: str | None, origins: Sequence[str]) -> None:
+    def __init__(
+        self, app: ASGIApp, *, token: str | None, origins: Sequence[str], resolve_token: TokenResolver | None = None
+    ) -> None:
         self.app = app
         self._token = token
         self._origins = tuple(origins)
+        self._resolve = resolve_token
+
+    async def _as_agent(self, scope: Scope, receive: Receive, send: Send, presented: str, method: str) -> None:
+        origin = _single_header(scope, b"origin")
+        if origin is not None and origin not in self._origins:
+            await self._refuse(scope, receive, send, Verdict.ORIGIN_REFUSED, method)
+            return
+        principal: Principal | None = None
+        try:
+            assert self._resolve is not None
+            principal = await self._resolve(presented)
+        except Exception:  # the lookup failed: fail closed, say it once
+            logger.exception("an agent token could not be checked")
+        if principal is None:
+            await self._refuse(scope, receive, send, Verdict.AGENT_TOKEN_REFUSED, method)
+            return
+        scope.setdefault("state", {})["principal"] = principal
+        with acting_as(database_role(principal)):
+            await self.app(scope, receive, send)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
         method = scope.get("method", "GET") if scope["type"] == "http" else "GET"
+        if self._resolve is not None and is_guarded(scope["path"], method):
+            presented = bearer_token(_single_header(scope, b"authorization")) or _query_token(scope)
+            if looks_like_a_token(presented):
+                assert presented is not None
+                await self._as_agent(scope, receive, send, presented, method)
+                return
         verdict = evaluate_access(
             scope["path"],
             method,
@@ -141,9 +181,14 @@ class AccessGuardMiddleware:
             self._token,
             self._origins,
         )
+        if verdict is Verdict.ALLOWED:
+            scope.setdefault("state", {})["principal"] = OWNER
         if verdict in (Verdict.NOT_GUARDED, Verdict.ALLOWED):
             await self.app(scope, receive, send)
             return
+        await self._refuse(scope, receive, send, verdict, method)
+
+    async def _refuse(self, scope: Scope, receive: Receive, send: Send, verdict: Verdict, method: str) -> None:
         logger.warning(
             "refused %s %s: %s", method, scope["path"], verdict.value
         )  # never the query string: it holds the token

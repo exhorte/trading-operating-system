@@ -14,18 +14,23 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket
+import psycopg
+from fastapi import Depends, FastAPI, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from trading_os import __version__
+from trading_os.api.capabilities import document_capabilities, enforce_capability
 from trading_os.api.errors import document_error_envelope, install_error_handlers
 from trading_os.api.routes import accounts, autonomy, execution, guardian, journal, market, risk, strategy, system, why
+from trading_os.api.routes import governance as governance_routes
 from trading_os.api.security import AccessGuardMiddleware
 from trading_os.api.websocket.snapshot import build_snapshot
 from trading_os.api.websocket.stream import CockpitStream
 from trading_os.app.config import Settings, get_settings
 from trading_os.app.container import Container, build_container
+from trading_os.governance.service import GovernanceService
 from trading_os.runtime.engine import Engine
 
 
@@ -68,16 +73,38 @@ def create_app(
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
         generate_unique_id_function=_operation_id,
+        dependencies=[
+            Depends(enforce_capability)
+        ],  # ADR 0052: every operation's capability, before the route reads anything
     )
+    governance = GovernanceService(container.db)
     app.state.container = container
     app.state.engine = engine
     app.state.stream = stream
+    app.state.governance = governance
     install_error_handlers(app)
+
+    @app.exception_handler(psycopg.errors.InsufficientPrivilege)
+    async def role_refused(request: Request, error: psycopg.errors.InsufficientPrivilege) -> JSONResponse:
+        """A statement the call's database role may not run (an agent's request reaching the kernel's tables): a refusal, not a crash."""
+        return JSONResponse(
+            {
+                "code": "capability_missing",
+                "message": "this operation is not open to this principal's database role",
+                "details": {},
+            },
+            status_code=403,
+        )
+
     document_error_envelope(app)
+    document_capabilities(app)
 
     token = settings.trading_os_cockpit_token
     app.add_middleware(
-        AccessGuardMiddleware, token=token.get_secret_value() if token else None, origins=settings.origins
+        AccessGuardMiddleware,
+        token=token.get_secret_value() if token else None,
+        origins=settings.origins,
+        resolve_token=governance.resolve_token,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -89,7 +116,7 @@ def create_app(
 
     for router in (
         system.router, accounts.router, accounts.active_router, autonomy.router, risk.router, execution.router,
-        market.router, journal.router, strategy.router, guardian.router, why.router,
+        market.router, journal.router, strategy.router, guardian.router, why.router, governance_routes.router,
     ):  # fmt: skip
         app.include_router(router)
 

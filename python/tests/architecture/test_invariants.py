@@ -135,7 +135,7 @@ def import_all_modules() -> None:
 
 
 class TestNoSecretCanRideAModel:
-    SECRETISH = re.compile(r"password|passwd|secret|api_?key|token|credential", re.IGNORECASE)
+    SECRETISH = re.compile(r"password|passwd|passphrase|secret|api_?key|token|credential", re.IGNORECASE)
     # Names that *describe* a secret without being one.
     ALLOWED = frozenset({"credentials_stored", "credential_store"})
 

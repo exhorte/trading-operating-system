@@ -83,6 +83,11 @@ qu'aucune opération n'en est dépourvue.
 | `agents:manage` | enregistrer un agent, ses profils, ses outils | oui | jamais | — | non | propriétaire |
 | `governance:tokens` | émettre, révoquer un jeton ; changer la phrase secrète | oui | jamais | — | **oui** (la première phrase se pose en local, §4.3) | propriétaire |
 
+**Complété au lot C6** pour couvrir chaque route existante (table `api/capabilities.py`) : `read:market` (données de marché),
+`read:system` (santé, démarrage, terminaux), `finance:accounts:write` (registre, connexion, coffre, compte actif),
+`finance:execution:submit` (commandes, réconciliation), `finance:risk:evaluate` (revue d'un trade), `governance:gesture` et
+`governance:passphrase` (humain seulement). L'humain du cockpit est le principal `human:owner`.
+
 **Liste de refus codée en dur.** Le code de `governance/` contient une constante : un principal de type `agent` ne peut **jamais** recevoir
 `strategy:approve`, `strategy:retire`, `strategy:license:declare`, `data:partition:declare`, `research:final_test`, `deploy:broker:operate`,
 `authorize:*`, `finance:*` (sauf `read:finance`), `agents:manage`, `governance:*`. Émettre un tel jeton lève une erreur ; un test le vérifie.

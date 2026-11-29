@@ -4,6 +4,8 @@ token and Origin (``Api.bare`` is the one that does not)."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -24,6 +26,7 @@ TOKEN = "test-cockpit-token-0123456789abcdef"
 ORIGIN = "http://localhost:3000"
 HEADERS = {"Origin": ORIGIN, "Authorization": f"Bearer {TOKEN}"}
 BASE = "http://127.0.0.1:8000"
+PASSPHRASE = "phrase de test, jamais ailleurs"  # a test database's owner passphrase
 
 
 @dataclass
@@ -44,6 +47,29 @@ class Api:
 
     async def put(self, path: str, body: Any = None) -> httpx.Response:
         return await self.client.put(path, json=body)
+
+    async def gesture(self, method: str, template: str, path: str, raw: bytes) -> httpx.Response:
+        """A strengthened gesture for one act (ADR 0052): the passphrase is set once per test database, then the proof is asked."""
+        governance = self.app.state.governance
+        if not (await governance.passphrase_status())[0]:
+            await governance.set_first_passphrase(PASSPHRASE)
+        return await self.client.post(
+            "/api/governance/gestures",
+            json={
+                "op": f"{method} {template}",
+                "target": path,
+                "payloadSha256": hashlib.sha256(raw).hexdigest(),
+                "passphrase": PASSPHRASE,
+            },
+        )
+
+    async def post_with_gesture(self, template: str, path: str, body: Any) -> httpx.Response:
+        """``POST`` an act that needs a strengthened gesture: the gesture first, then the very same bytes with its proof."""
+        raw = json.dumps(body).encode("utf-8")
+        proof = await self.gesture("POST", template, path, raw)
+        assert proof.status_code == 201, proof.text
+        headers = {"Content-Type": "application/json", "X-TradingOS-Gesture": proof.json()["gestureId"]}
+        return await self.client.post(path, content=raw, headers=headers)
 
     async def close(self) -> None:
         await self.client.aclose()

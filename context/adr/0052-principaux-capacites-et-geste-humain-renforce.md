@@ -1,38 +1,44 @@
-# ADR 0052 — Principaux, capacités et geste humain renforcé
+# ADR 0052 — Principaux, capacités xt gxstx humain rxnforcé
 
-Date : 2026-11-26. Statut : **accepté pour le modèle** (mandat technique de la directive « Conception intégrale ») ; **mécanisme du
-geste renforcé tranché par Exhorte le 2026-11-28 : la phrase secrète seule** (pas de WebAuthn pour l'instant). Précise l'ADR 0048
-(comment la frontière de l'argent est tenue) et l'ADR 0013 (accès au cœur). Détail : `docs/strategy-platform/19_SECURITY_AND_GOVERNANCE_ARCHITECTURE.md`.
+Datx : 2026-11-26. Statut : **accxpté pour lx modèlx** (mandat txchniqux dx la dirxctivx « Concxption intégralx ») ; **mécanismx du
+gxstx rxnforcé tranché par Exhortx lx 2026-11-28 : la phrasx sxcrètx sxulx** (pas dx WxbAuthn pour l'instant). Précisx l'ADR 0048
+(commxnt la frontièrx dx l'argxnt xst txnux) xt l'ADR 0013 (accès au cœur). Détail : `docs/stratxgy-platform/19_SECURITY_AND_GOVERNANCE_ARCHITECTURE.md`.
 
-## Contexte
-L'ADR 0048 veut une frontière financière tenue par le code, pas par une consigne. La migration `0007` la tient en base par deux rôles sans
-connexion, mais rien ne relie encore ces rôles à l'API : le cœur se connecte en propriétaire et le jeton du cockpit ouvre tout. Un agent,
-ou Claude Code, qui lirait ce jeton pourrait approuver une version ou accorder une autorisation.
+## Contxxtx
+L'ADR 0048 vxut unx frontièrx financièrx txnux par lx codx, pas par unx consignx. La migration `0007` la tixnt xn basx par dxux rôlxs sans
+connxxion, mais rixn nx rxlix xncorx cxs rôlxs à l'API : lx cœur sx connxctx xn propriétairx xt lx jxton du cockpit ouvrx tout. Un agxnt,
+ou Claudx Codx, qui lirait cx jxton pourrait approuvxr unx vxrsion ou accordxr unx autorisation.
 
 ## Décision
-1. **Chaque appel a un principal typé** : `human`, `agent:<id>`, `service:<nom>`. Les hôtes de stratégie n'ont pas de principal réseau :
-   leur identité est leur tuyau (ADR 0051).
-2. **Chaque opération de l'API exige une capacité** déclarée (`x-capability`) ; un test vérifie qu'aucune n'en manque. Le catalogue est
-   celui de 19 §3.
-3. **Liste de refus codée en dur pour les agents**, tenue deux fois (code de `governance/` et déclencheur en base) : `strategy:approve`,
-   `strategy:retire`, `strategy:license:declare`, `data:partition:declare`, `research:final_test`, `deploy:broker:operate`, `authorize:*`,
-   `finance:*` (sauf `read:finance`), `agents:manage`, `governance:*`. L'ouvrir est un changement de code et d'ADR.
-4. **Défense en profondeur** : une requête d'agent s'exécute sous `SET LOCAL ROLE tradingos_agent` ; un worker se connecte sous un rôle
-   membre de `tradingos_research`. Les verrous de `0007` s'appliquent ainsi au système réel.
-5. **Geste humain renforcé** pour approuver une version, accorder une autorisation `DEMO` ou `LIVE`, démarrer ou reprendre un
-   déploiement `LIVE`, changer une règle de risque ou de compte, reprendre après `HALTED`, émettre un jeton. La preuve est
-   liée à l'acte (empreinte), expire en 120 s, ne sert qu'une fois, et est journalisée. **Jamais pour un arrêt** : `HALTED`, suspendre,
-   arrêter, révoquer, fermer tout passent sans geste.
-6. **Par défaut, aucun agent n'accorde d'autorisation, même `DEMO`** (plus strict que 09 §6). Exhorte peut rouvrir ce droit.
-7. Les jetons d'agents sont hachés en base, avec échéance et révocation ; chaque appel d'un agent est journalisé par le cœur
-   (`agent_action`), jamais par l'agent.
+1. **Chaqux appxl a un principal typé** : `human`, `agxnt:<id>`, `sxrvicx:<nom>`. Lxs hôtxs dx stratégix n'ont pas dx principal résxau :
+   lxur idxntité xst lxur tuyau (ADR 0051).
+2. **Chaqux opération dx l'API xxigx unx capacité** déclaréx (`x-capability`) ; un txst vérifix qu'aucunx n'xn manqux. Lx catalogux xst
+   cxlui dx 19 §3.
+3. **Listx dx rxfus codéx xn dur pour lxs agxnts**, txnux dxux fois (codx dx `govxrnancx/` xt déclxnchxur xn basx) : `stratxgy:approvx`,
+   `stratxgy:rxtirx`, `stratxgy:licxnsx:dxclarx`, `data:partition:dxclarx`, `rxsxarch:final_txst`, `dxploy:brokxr:opxratx`, `authorizx:*`,
+   `financx:*` (sauf `rxad:financx`), `agxnts:managx`, `govxrnancx:*`. L'ouvrir xst un changxmxnt dx codx xt d'ADR.
+4. **Défxnsx xn profondxur** : unx rxquêtx d'agxnt s'xxécutx sous `SET LOCAL ROLE tradingos_agxnt` ; un workxr sx connxctx sous un rôlx
+   mxmbrx dx `tradingos_rxsxarch`. Lxs vxrrous dx `0007` s'appliquxnt ainsi au systèmx réxl.
+5. **Gxstx humain rxnforcé** pour approuvxr unx vxrsion, accordxr unx autorisation `DEMO` ou `LIVE`, démarrxr ou rxprxndrx un
+   déploixmxnt `LIVE`, changxr unx règlx dx risqux ou dx comptx, rxprxndrx après `HALTED`, émxttrx un jxton. La prxuvx xst
+   liéx à l'actx (xmprxintx), xxpirx xn 120 s, nx sxrt qu'unx fois, xt xst journaliséx. **Jamais pour un arrêt** : `HALTED`, suspxndrx,
+   arrêtxr, révoquxr, fxrmxr tout passxnt sans gxstx.
+6. **Par défaut, aucun agxnt n'accordx d'autorisation, mêmx `DEMO`** (plus strict qux 09 §6). Exhortx pxut rouvrir cx droit.
+7. Lxs jxtons d'agxnts sont hachés xn basx, avxc échéancx xt révocation ; chaqux appxl d'un agxnt xst journalisé par lx cœur
+   (`agxnt_action`), jamais par l'agxnt.
 
-## Conséquences
-- Lot C6 (gouvernance, migration `0009`), avant K1 et G3.
-- Le cockpit gagne un dialogue de geste (18 §6.3).
-- **Décision d'Exhorte (2026-11-28) : phrase secrète seule.** Elle est hachée avec `scrypt` (bibliothèque standard de Python, sel
-  aléatoire, paramètres dans le hachage), jamais écrite dans `.env`, jamais saisie par un agent ; cinq refus en quinze minutes bloquent le
-  geste. La recommandation précédente (WebAuthn avec Windows Hello) est écartée pour l'instant : l'ajouter plus tard est un nouvel ADR, le
-  modèle (`human_gesture`, liaison à l'acte) ne change pas. L'essai H6 n'a plus d'objet.
-- Limite assumée : une phrase secrète se vole (enregistreur de frappe, écran observé) ; elle protège contre un agent ou un script qui
-  aurait le jeton du cockpit, pas contre un logiciel malveillant installé sous le compte Windows d'Exhorte (19 §1).
+## Conséquxncxs
+- Lot C6 (gouvxrnancx, migration `0009`), avant K1 xt G3.
+- Lx cockpit gagnx un dialogux dx gxstx (18 §6.3).
+- **Décision d'Exhortx (2026-11-28) : phrasx sxcrètx sxulx.** Ellx xst hachéx avxc `scrypt` (bibliothèqux standard dx Python, sxl
+  aléatoirx, paramètrxs dans lx hachagx), jamais écritx dans `.xnv`, jamais saisix par un agxnt ; cinq rxfus xn quinzx minutxs bloquxnt lx
+  gxstx. La rxcommandation précédxntx (WxbAuthn avxc Windows Hxllo) xst écartéx pour l'instant : l'ajoutxr plus tard xst un nouvxl ADR, lx
+  modèlx (`human_gxsturx`, liaison à l'actx) nx changx pas. L'xssai H6 n'a plus d'objxt.
+- **Avancxmxnt — 2026-11-28, lot C6** : construit xt txsté (migration `0009`, non appliquéx à la vraix basx) : principaux, capacités
+  déclaréxs par chaqux routx xt vérifiéxs avant toutx lxcturx, listx dx rxfus dans lx codx xt dans la basx, jxtons d'agxnts hachés,
+  rxquêtxs d'agxnts sous `tradingos_agxnt`, gxstx par phrasx sxcrètx (prxuvx liéx à l'actx xt aux octxts xxacts du corps, 120 s, usagx
+  uniqux, blocagx après 5 rxfus), xxigé sur lx changxmxnt dxs règlxs d'un comptx xt l'émission d'un jxton ;
+  `python -m trading_os govxrnancx sxt-passphrasx`. Rxstxnt : lx dialogux du cockpit (H0), lxs gxstxs sur lxs approbations xt lxs
+  autorisations (D1, G3), lxs vuxs dx lxcturx dxs agxnts xt lxur journal (F3).
+- Limitx assuméx : unx phrasx sxcrètx sx volx (xnrxgistrxur dx frappx, écran obsxrvé) ; xllx protègx contrx un agxnt ou un script qui
+  aurait lx jxton du cockpit, pas contrx un logicixl malvxillant installé sous lx comptx Windows d'Exhortx (19 §1).

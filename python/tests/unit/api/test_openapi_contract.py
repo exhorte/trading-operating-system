@@ -70,6 +70,11 @@ SURFACE: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/journal/trades/{broker_position_id}"), ("GET", "/api/journal/captures/{broker_position_id}"),
         # strategy
         ("GET", "/api/strategy/proposals"), ("GET", "/api/strategy/intents"), ("GET", "/api/strategy/agreement"),
+        # governance (ADR 0052, lot C6): who is calling, the strengthened gesture (the passphrase alone), the agents' tokens
+        ("GET", "/api/governance/whoami"), ("POST", "/api/governance/gestures"), ("GET", "/api/governance/gestures"),
+        ("GET", "/api/governance/passphrase"), ("POST", "/api/governance/passphrase"),
+        ("GET", "/api/governance/tokens"),
+        ("POST", "/api/governance/tokens/{grant_id}/revoke"),
     }
 )  # fmt: skip
 # (the commands have no "execute" shortcut: an order is a command that went through a risk decision, and only the EA ever sends it.)

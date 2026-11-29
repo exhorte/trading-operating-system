@@ -6,6 +6,21 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-11-28 (**lot C6 : la gouvernance**)
+
+Décision d'Exhorte : le geste renforcé est **la phrase secrète seule** (ADR 0052, documents mis à jour, `e1a5cdb`). Puis, sur la branche :
+- Migration `0009_governance.sql` : principaux, jetons (empreinte seule, liste de refus des agents tenue aussi par un déclencheur,
+  révocation une fois), phrase hachée (`scrypt`), gestes et usage unique ; aucun droit pour les deux rôles de `0007`.
+- `governance/` : capacités (catalogue complété : `read:market`, `read:system`, `finance:accounts:write`, `finance:execution:submit`,
+  `finance:risk:evaluate`, `governance:gesture`, `governance:passphrase`), principaux, phrase, jetons, service.
+- API : chaque opération déclare sa capacité (`x-capability`), vérifiée avant toute lecture (route non déclarée = refusée) ; jetons
+  d'agents `tosa_…` sans `Origin` (refusés avec une origine étrangère) ; leurs requêtes sous `tradingos_agent` (variable de contexte du
+  pool) ; routes `/api/governance/*` ; geste exigé sur `POST /api/accounts/{id}/rules` ; un jeton s'émet au terminal (`governance issue-token`, après la phrase), jamais par l'API (invariant des secrets).
+- CLI `governance set-passphrase` / `status` / `issue-token`. Types du cockpit régénérés.
+- Conséquence connue : le formulaire des règles du cockpit est refusé (`gesture_required`) jusqu'au dialogue de geste du lot H0.
+
+Pas fait : vraie base, `serve`, `push`. Prochain : C3-b (SDK complet) et G4, puis C7.
+
 ## 2026-11-27 et 28 (**lot C5 : le socle de la plateforme**)
 
 Sur l'accord d'Exhorte (« oui, lance C5 »), après les commits du lot C4 (`ecbb4a1`) et de la conception (`e64873a`) :

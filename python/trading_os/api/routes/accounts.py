@@ -11,6 +11,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
+from trading_os.api.routes.governance import Gesture
 from trading_os.api.schemas.accounts import (
     ActiveAccountRequest,
     ActiveAccountView,
@@ -203,7 +204,8 @@ async def rules(account_id: str, c: Core) -> RulesOverview:
     "/{account_id}/rules", response_model=RuleVersion, status_code=201,
     summary="Ask for new rules: applied now only if no session is in progress (anti-tilt), else at the next trading day",
 )  # fmt: skip
-async def request_rules(account_id: str, body: RulesRequest, c: Core) -> RuleVersion:
+async def request_rules(account_id: str, body: RulesRequest, c: Core, gesture: Gesture) -> RuleVersion:
+    """A change of an account's rules is a strengthened gesture (ADR 0052 §5): the passphrase, through POST /api/governance/gestures."""
     return await c.accounts.request_rules(account_id, AccountRules.model_validate(body.model_dump()))
 
 

@@ -252,19 +252,26 @@ def test_the_cockpit_reads_how_far_back_a_strategy_read_may_reach_from_the_core_
 
 def test_no_secret_shaped_field_reaches_a_type_the_browser_reads(generated: str) -> None:
     """A secret travels in one direction: only the request models carry one (and the words in a comment are not fields)."""
-    secret_field = re.compile(r'^\s+"?\w*(password|secret|token)\w*"?\??:', re.IGNORECASE | re.MULTILINE)
+    secret_field = re.compile(r'^\s+"?\w*(password|passphrase|secret|token)\w*"?\??:', re.IGNORECASE | re.MULTILINE)
+    identifier = re.compile(r'^\s+"?tokenId"?\??:.*$', re.MULTILINE)  # the id of a token is not the token
     carriers = {
         "ConnectRequest",
         "CredentialRequest",
         "DiscoverRequest",
+        "GestureRequest",  # the owner's passphrase, for one gesture (ADR 0052)
+        "PassphraseChangeRequest",
     }  # requests only: browser -> core (ADR 0013, 0020)
+    shown_once = {
+        "IssuedTokenOut"
+    }  # the one response that carries a secret: an agent's new token, displayed once (ADR 0052 §7)
     for block in re.finditer(r"export interface (\w+) \{(.*?)\n\}", generated, re.DOTALL):
         name, body = block.group(1), block.group(2)
-        if name in carriers:
+        if name in carriers or name in shown_once or name == "Operations":  # Operations: operation names, not fields
             continue
-        assert not secret_field.search(body), f"{name} has a secret-shaped field"
-    for name in carriers:
-        assert re.search(rf"export interface {name} \{{.*?password", generated, re.DOTALL)
+        assert not secret_field.search(identifier.sub("", body)), f"{name} has a secret-shaped field"
+    for name in carriers:  # each carrier really carries one (the list stays honest)
+        block = re.search(rf"export interface {name} \{{(.*?)\n\}}", generated, re.DOTALL)
+        assert block is not None and re.search(r"(password|passphrase)\??:", block.group(1), re.IGNORECASE), name
 
 
 # ------------------------------------------------------------------------------------------------------ the committed file

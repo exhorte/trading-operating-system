@@ -150,7 +150,13 @@ async def test_every_error_has_the_same_envelope(api: Api) -> None:
     assert wrong_method.status_code == 405 and wrong_method.json()["code"] == "method_not_allowed"
 
 
-async def test_a_core_error_carries_its_own_code_status_and_details(api: Api) -> None:
+async def test_a_core_error_carries_its_own_code_status_and_details(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    from trading_os.api.capabilities import ROUTE_CAPABILITIES
+    from trading_os.governance.capabilities import Capability
+
+    for key in ("GET /api/test/conflict", "GET /api/test/bug"):  # a route without a capability is refused (ADR 0052)
+        monkeypatch.setitem(ROUTE_CAPABILITIES, key, Capability.READ_SYSTEM)
+
     async def conflict() -> None:
         raise Conflict("cannot do that now", code="not_now", details={"why": "because"})
 

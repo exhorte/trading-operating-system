@@ -2,6 +2,7 @@
 
     serve                       run the core: API, WebSocket, engine (loopback only) — it never migrates (ADR 0051)
     worker                      a research worker: claims jobs from research.job, at a lowered priority
+    governance set-passphrase   the owner's passphrase for the strengthened gestures (typed in a terminal, never shown)
     db migrate | status | manual    the database schema (migrate needs --backup, or --no-backup "<reason>")
     import-candles FILE         load candles (JSON Lines) into the database
     export-history              export candles from the running MT5 terminal (read-only)
@@ -61,6 +62,24 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--once", action="store_true", help="run at most one job, then exit (smoke check)")
     worker.add_argument("--max-parallel", type=int, help="default: RESEARCH_MAX_PARALLEL, else the cores minus two")
     worker.set_defaults(handler=_worker)
+
+    governance = commands.add_parser("governance", help="the owner's passphrase (ADR 0052)").add_subparsers(
+        dest="governance_command", required=True
+    )
+    governance.add_parser(
+        "set-passphrase",
+        help="set (or change, with the current one) the passphrase of the strengthened gesture — typed, never shown",
+    ).set_defaults(handler=_set_passphrase)
+    governance.add_parser("status", help="whether a passphrase is set").set_defaults(handler=_governance_status)
+    issue = governance.add_parser(
+        "issue-token",
+        help="issue a capability token to an agent or a service, after the passphrase — shown once, here only",
+    )
+    issue.add_argument("--name", required=True, help="the principal becomes agent:<name> (or service:<name>)")
+    issue.add_argument("--kind", choices=["agent", "service"], default="agent")
+    issue.add_argument("--capabilities", required=True, help="comma-separated, e.g. read:platform,research:run")
+    issue.add_argument("--days", type=int, default=30, help="lifetime, 1 to 90 days")
+    issue.set_defaults(handler=_issue_token)
 
     db = commands.add_parser("db", help="the database schema").add_subparsers(dest="db_command", required=True)
     migrate = db.add_parser(
@@ -248,6 +267,80 @@ def _worker(args: argparse.Namespace) -> int:
             await process.db.close()
 
     return run(go())
+
+
+def _with_governance[T](work: Callable[[Any], Awaitable[T]]) -> T:
+    from trading_os.governance.service import GovernanceService
+    from trading_os.infrastructure.database.pool import Database
+
+    async def go() -> T:
+        db = Database(_database_url(), min_size=1, max_size=1)
+        await db.open()
+        try:
+            return await work(GovernanceService(db))
+        finally:
+            await db.close()
+
+    return run(go())
+
+
+def _set_passphrase(args: argparse.Namespace) -> int:
+    """A human in a terminal (19 §4.3): the first passphrase, or a new one after the current one. Claude Code never runs this."""
+    import getpass
+
+    is_set, _ = _with_governance(lambda g: g.passphrase_status())
+    current = getpass.getpass("current passphrase: ") if is_set else None
+    new = getpass.getpass("new passphrase (12 characters at least): ")
+    if getpass.getpass("the same again: ") != new:
+        raise ValidationFailed("the two passphrases differ: nothing changed", code="passphrase_mismatch")
+    if current is None:
+        _with_governance(lambda g: g.set_first_passphrase(new))
+    else:
+        _with_governance(lambda g: g.change_passphrase(current, new))
+    print("passphrase set: the cockpit's strengthened gestures can be made")
+    return 0
+
+
+def _issue_token(args: argparse.Namespace) -> int:
+    """A secret never goes out through the API: a token is issued here, in a terminal, after the passphrase, and printed once."""
+    import getpass
+    import hashlib
+    from datetime import timedelta
+
+    from trading_os.governance.principals import OWNER
+
+    capabilities = [c.strip() for c in args.capabilities.split(",") if c.strip()]
+    act = f"{args.kind}:{args.name} {','.join(sorted(capabilities))} {args.days}d"
+    digest = hashlib.sha256(act.encode("utf-8")).hexdigest()
+    passphrase = getpass.getpass("passphrase: ")
+
+    async def work(governance: Any) -> Any:
+        proof = await governance.create_gesture(
+            OWNER, op="CLI governance issue-token", target=act, payload_sha256=digest, passphrase=passphrase
+        )
+        await governance.consume_gesture(
+            proof.gesture_id, OWNER, op="CLI governance issue-token", target=act, payload_sha256=digest
+        )
+        return await governance.issue_token(
+            name=args.name,
+            kind=args.kind,
+            capabilities=capabilities,
+            lifetime=timedelta(days=args.days),
+            issued_by=OWNER,
+            gesture_id=proof.gesture_id,
+        )
+
+    issued = _with_governance(work)
+    print(f"{issued.principal_id} — {', '.join(issued.capabilities)} — until {issued.expires_at:%Y-%m-%d %H:%M} UTC")
+    print(f"grant {issued.token_id}; the token (shown once, keep it in the agent's own secret store):")
+    print(issued.token)
+    return 0
+
+
+def _governance_status(args: argparse.Namespace) -> int:
+    is_set, updated = _with_governance(lambda g: g.passphrase_status())
+    print(f"passphrase: set ({updated:%Y-%m-%d %H:%M} UTC)" if is_set and updated else "passphrase: not set")
+    return 0
 
 
 def _db_migrate(args: argparse.Namespace) -> int:

@@ -90,8 +90,8 @@ _EMPTY_EVERY_TABLE = """
 DO $$
 DECLARE tables text;
 BEGIN
-    SELECT string_agg(format('%I', tablename), ', ') INTO tables
-    FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations';
+    SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
+    FROM pg_tables WHERE schemaname IN ('public', 'governance') AND tablename <> 'schema_migrations';
     EXECUTE 'TRUNCATE TABLE ' || tables || ' RESTART IDENTITY CASCADE';
 END
 $$

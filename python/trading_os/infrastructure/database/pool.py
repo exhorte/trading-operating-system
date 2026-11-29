@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import AsyncIterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, LiteralString
@@ -61,11 +62,44 @@ def jsonb(value: Any) -> Jsonb:
 _ROLE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 _SETTING_NAME = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$")
 
+RoleContext = tuple[str, Mapping[str, str]]
+# The role every statement of the current task takes (ADR 0052 §4): the API sets it for an agent's request, and every query that request
+# makes — through any service — runs under that role, without threading a connection through the code. Tasks inherit it (asyncio copies
+# the context), which is the point.
+_SESSION_ROLE: ContextVar[RoleContext | None] = ContextVar("tradingos_session_role", default=None)
+
 
 def _checked_role(role: str) -> str:
     if not _ROLE_NAME.match(role):
         raise ValueError(f"not a role name: {role!r}")
     return role
+
+
+def _checked_setting(name: str) -> str:
+    if not _SETTING_NAME.match(name):
+        raise ValueError(f"not a custom setting name: {name!r}")
+    return name
+
+
+@contextmanager
+def acting_as(role: RoleContext | None) -> Iterator[None]:
+    """Statements of this task run under ``role`` (``None``: the connection's own role, i.e. the owner's — what the core uses to write
+    its own journal while serving an agent). Checked here, so a bad name fails before any SQL."""
+    if role is not None:
+        _checked_role(role[0])
+        for name in role[1]:
+            _checked_setting(name)
+    token = _SESSION_ROLE.set(role)
+    try:
+        yield
+    finally:
+        _SESSION_ROLE.reset(token)
+
+
+async def _take_role(conn: AsyncConnection[DictRow], role: str, settings: Mapping[str, str]) -> None:
+    await conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(_checked_role(role))))
+    for name, value in settings.items():
+        await conn.execute("SELECT set_config(%s, %s, true)", (_checked_setting(name), value))
 
 
 class Database:
@@ -149,6 +183,11 @@ class Database:
         pool = self._require()
         try:
             async with pool.connection() as conn:
+                active = _SESSION_ROLE.get()
+                if (
+                    active is not None
+                ):  # SET LOCAL: it holds until the pool commits at the end of this block, then it is gone
+                    await _take_role(conn, *active)
                 yield conn
             self._ok()
         except (psycopg.OperationalError, PoolTimeout) as error:
@@ -163,13 +202,16 @@ class Database:
         ``role`` and ``settings`` hold for this transaction only (``SET LOCAL ROLE``, ``set_config(…, true)``): the API runs an agent's
         request under ``tradingos_agent`` with ``tradingos.principal_id`` set, and the pooled connection is the owner's again
         afterwards (ADR 0052; checked by ``tests/db/test_database_roles.py``)."""
+        if role is not None:
+            _checked_role(role)
+        for name in settings or {}:
+            _checked_setting(name)
         async with self.connection() as conn, conn.transaction():
-            if role is not None:
-                await conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(_checked_role(role))))
-            for name, value in (settings or {}).items():
-                if not _SETTING_NAME.match(name):
-                    raise ValueError(f"not a custom setting name: {name!r}")
-                await conn.execute("SELECT set_config(%s, %s, true)", (name, value))
+            if role is not None or settings:
+                if role is not None:
+                    await conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(role)))
+                for name, value in (settings or {}).items():
+                    await conn.execute("SELECT set_config(%s, %s, true)", (name, value))
             yield conn
 
     async def fetch_all(self, sql: Query, params: Params = None) -> list[Row]:
