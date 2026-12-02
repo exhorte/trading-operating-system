@@ -75,6 +75,9 @@ class RiskInputs(DomainModel):
     # N8's reduction for the next trade (ADR 0031), already weighed by the service from the trade history. ``None`` = N8 puts no cap
     # (off, not configured, or no trigger): it is one more cap in the minimum, and it never raises anything.
     n8_cap: AppliedCap | None = None
+    # Further caps, from outside the account's own rules: a strategy's allocation and its own risk fraction (ADR 0046 §5, lot C7). Like
+    # N8 they are entries in the minimum, after N8: they can only lower what a trade may risk, never raise it.
+    extra_caps: tuple[AppliedCap, ...] = ()
     # The provider's loss floors (ADR 0036), when the account's product has any: one more pair of budgets in the minimum, one more
     # gate. ``None`` = the product imposes none, or nobody asked: the personal limits above are unchanged either way.
     provider_loss: ProviderLossState | None = None
@@ -153,7 +156,7 @@ def risk_allowance(inputs: RiskInputs) -> RiskAllowance:
         equity=inputs.equity,
         per_trade_ceiling_percent=profile.max_risk_per_trade_percent,
         budgets=budgets,
-        extra_caps=(inputs.n8_cap,) if inputs.n8_cap is not None else (),
+        extra_caps=((inputs.n8_cap,) if inputs.n8_cap is not None else ()) + inputs.extra_caps,
     )
 
 

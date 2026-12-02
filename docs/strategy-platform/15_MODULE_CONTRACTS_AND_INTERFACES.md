@@ -281,6 +281,10 @@ class DeploymentGate(Protocol):
 - **Une seule décision, deux contextes.** L'aperçu de l'hôte et le backtest appellent `domain/risk/decision.decide(ctx, intent, review)`
   sur un `TradingContext` construit depuis la vue simulée ou poussée (lot C7) ; `LocalRiskGate` devient un adaptateur de cette fonction et
   cesse d'avoir sa propre logique. Ce qui ne se rejoue pas (calendrier, connexion du courtier) reste déclaré dans `not_modelled`.
+  **Fait (C7, 2026-12-02)** : `platform/engine/context.py` (`build_context`, `SimulatedAccountRules` pour les fenêtres, le plafond de
+  spread et N8 quand on veut les rejouer, `NOT_MODELLED`) ; `AccountSnapshot` porte les positions ouvertes avec leur stop et les
+  derniers résultats réalisés ; l'allocation et la fraction de risque de la stratégie sont deux `RiskInputs.extra_caps` (le minimum, jamais
+  une hausse) ; `EntryDecision.reasons` et `.decision` gardent la décision du cœur entière.
 - `PortfolioGate.evaluate(intent, standing, book) -> PortfolioVerdict` (nouveau, pur) : budget de risque ouvert agrégé par compte et par
   stratégie, exposition par instrument et par direction, conflit (intention opposée à une position ou une intention ouverte d'un autre
   déploiement sur le même instrument et le même compte → refus `portfolio:opposing_intent` par défaut), priorité (à budget insuffisant, le
@@ -779,7 +783,7 @@ Les événements `agent.*` existants (agent MQL5 : `connected`, `heartbeat`…) 
 | `params_invalid` · `manifest_invalid` | configuration hors du schéma de paramètres ; `strategy.toml` absent ou invalide |
 | `state_too_large` · `state_schema_mismatch` | état de stratégie au-delà de 1 Mio ; état sauvé sous un autre schéma |
 | Refus du SDK | entrée : `no_quote`, `invalid:stop_loss_side`, `invalid:take_profit_side` ; gestion (§2.1) : `unknown_position`, `not_own_position`, `position_closed`, `exit_pending`, `no_stop_order`, `stop_further_from_price`, `stop_beyond_market` |
-| Refus du risque | préfixes existants et étendus : `locked:<raison>`, `allowance:<raison>`, `sizing:<raison>`, `portfolio:<raison>` (`opposing_intent`, `budget_exhausted`, `instrument_not_allowed`), `deployment:<raison>` (`not_running`, `unknown`, `authorization_expired`), `decision:<raison>` (`expired`, `consumed`, `deployment_mismatch`) |
+| Refus du risque | préfixes existants et étendus : `locked:<raison>`, `allowance:<raison>`, `sizing:<raison>` (termes de l'ordre : côté du stop ou de la cible, coût, spécification, calcul), `check:<raison>` (toute autre vérification du cœur, C7), `portfolio:<raison>` (`opposing_intent`, `budget_exhausted`, `instrument_not_allowed`), `deployment:<raison>` (`not_running`, `unknown`, `authorization_expired`), `decision:<raison>` (`expired`, `consumed`, `deployment_mismatch`) |
 
 ---
 
@@ -795,6 +799,7 @@ Les événements `agent.*` existants (agent MQL5 : `connected`, `heartbeat`…) 
 | Moteur épinglé | `tests/integration/platform/test_engine_contract.py` (existant) | chaque montée de version |
 | SDK (paramètres, manifeste, sorties, stop, fraction de risque, état) | `tests/integration/platform/test_sdk_contract.py` + `tests/unit/platform/test_sdk_params_and_manifest.py` | C3-b, chaque montée de version |
 | Imports des stratégies | `tests/architecture/test_strategy_imports.py` | C3-b (écrit plus tôt que prévu en D4) |
+| Parité P1 de la porte | `tests/unit/platform/test_risk_gate_parity.py` (200 situations, mêmes approbation, volume et raisons que `decide` sur le contexte du cœur) + `test_engine_context.py` | C7, chaque changement du risque |
 | Runs de référence | `tests/golden/platform/*.json` (manifestes et résumés attendus) | E2, puis chaque montée |
 | `JobQueue` | `tests/db/test_job_queue.py` (bail, reprise, idempotence, concurrence) | C5 |
 | Rôles et verrous | `tests/db/test_research_schema.py` (existant) + `test_governance_schema.py`, `test_agents_schema.py` | C6, F3 |

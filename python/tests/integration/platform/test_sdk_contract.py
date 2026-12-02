@@ -19,6 +19,7 @@ from nautilus_trader.model import Bar, BarType, OrderType
 
 from tests.integration.platform.test_engine_contract import MAPPING, XAU, synthetic_quotes
 from trading_os.domain.primitives import Side
+from trading_os.domain.risk.policy import RiskProfile
 from trading_os.platform.engine.backtest import QuoteSeries, StrategyFaultError, run_backtest
 from trading_os.platform.engine.risk_gate import LocalRiskGate
 from trading_os.platform.sdk import (
@@ -228,3 +229,27 @@ def test_an_entry_needs_an_exit(quotes: QuoteSeries) -> None:
         run(s, quotes)
     with pytest.raises(ValueError):
         ExitPlan()
+
+
+def test_the_gate_sees_open_positions_with_their_stops_and_counts_their_risk(quotes: QuoteSeries) -> None:
+    """Lot C7: the snapshot carries the open positions and their stops, so the core's open-risk checks run in a backtest too."""
+
+    def open_long(s: Scripted, close: float) -> None:
+        s.notes.append(s.enter(Side.BUY, close - 8.0, close + 16.0))
+
+    def look(s: Scripted, close: float) -> None:
+        snap = s.snapshot()
+        s.notes.append(("positions", snap.positions))
+        # a second entry whose risk, added to the first's, passes the account's open-risk ceiling is refused by the core's check
+        s.notes.append(("second", s.enter(Side.BUY, close - 8.0, close + 16.0)))
+
+    tight = LocalRiskGate(spec=XAU, profile=RiskProfile(configured=True, max_open_risk_percent=1.6))
+    strategy = Scripted({3: open_long, 4: look}, gate=tight)
+    run(strategy, quotes)
+    first = strategy.notes[0]
+    notes = {n[0]: n[1:] for n in strategy.notes if isinstance(n, tuple)}
+    (position,) = notes["positions"][0]
+    assert first.allowed and position.volume == pytest.approx(first.volume_lots)
+    assert position.stop_loss > 0 and position.side is Side.BUY
+    second = notes["second"][0]
+    assert not second.allowed and "open_risk_too_high" in second.reasons

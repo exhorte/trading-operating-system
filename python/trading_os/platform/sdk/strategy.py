@@ -297,8 +297,9 @@ class TradingOsStrategy(Strategy):  # Nautilus is untyped at the boundary (pypro
         if target is not None and ((buy and target <= entry) or (not buy and target >= entry)):
             return record(entry, EntryDecision.refuse("invalid:take_profit_side"))
         request = EntryRequest(
-            side=side, entry_price=entry, stop_loss=stop_loss, spread=round(ask - bid, 10), risk_fraction=risk_fraction
-        )
+            side=side, entry_price=entry, stop_loss=stop_loss, spread=round(ask - bid, 10), risk_fraction=risk_fraction,
+            take_profit=target or 0.0,
+        )  # fmt: skip
         decision = record(entry, self.risk_gate.decide(self.snapshot(), request))
         if not decision.allowed:
             return decision

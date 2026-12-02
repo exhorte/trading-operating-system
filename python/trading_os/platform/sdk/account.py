@@ -8,13 +8,18 @@ receives that object: the base class never assumes which one it has.
 
 from __future__ import annotations
 
+from collections import deque
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
-from nautilus_trader.model import Currency
+from nautilus_trader.model import Currency, OrderType, PositionSide
 
+from trading_os.domain.positions.models import Position
+from trading_os.domain.primitives import Side
 from trading_os.platform.engine.instruments import InstrumentMapping
 from trading_os.platform.engine.risk_gate import AccountSnapshot
+
+RECENT_RESULTS = 20  # realised results kept for N8 (its window is shorter)
 
 
 class AccountView(Protocol):
@@ -42,6 +47,31 @@ class EngineAccountView:
         self._week_start_equity = initial_balance
         self._trades_today = 0
         self._consecutive_losses = 0
+        self._recent: deque[float] = deque(maxlen=RECENT_RESULTS)
+
+    def _positions(self) -> tuple[Position, ...]:
+        """Every open position on the venue, with the stop that protects it now (0.0 = none: unprotected, and the core says so)."""
+        venue = self.mapping.instrument_id.venue
+        out: list[Position] = []
+        for position in self._cache.positions_open(venue=venue):
+            stops = [
+                float(order.trigger_price)
+                for order in self._cache.orders_for_position(position.id)
+                if order.is_open and order.order_type == OrderType.STOP_MARKET
+            ]
+            ours = position.instrument_id == self.mapping.instrument_id
+            out.append(
+                Position(
+                    position_id=str(position.id),
+                    account_id="simulated",
+                    symbol=self.mapping.spec.name if ours else str(position.instrument_id.symbol),
+                    side=Side.BUY if position.side == PositionSide.LONG else Side.SELL,
+                    volume=self.mapping.units_to_lots(float(position.quantity)) if ours else float(position.quantity),
+                    entry_price=float(position.avg_px_open),
+                    stop_loss=stops[0] if stops else 0.0,
+                )
+            )
+        return tuple(out)
 
     def _balance_equity(self) -> tuple[float, float]:
         account = self._portfolio.account(self.mapping.instrument_id.venue)
@@ -75,6 +105,8 @@ class EngineAccountView:
             open_positions=int(self._cache.positions_open_count(venue=self.mapping.instrument_id.venue)),
             trades_today=self._trades_today,
             consecutive_losses=self._consecutive_losses,
+            positions=self._positions(),
+            recent_realized_pnl=tuple(self._recent),
         )
 
     def entry_submitted(self, now: datetime) -> None:
@@ -83,3 +115,4 @@ class EngineAccountView:
 
     def position_closed(self, realized_pnl: float) -> None:
         self._consecutive_losses = self._consecutive_losses + 1 if realized_pnl < 0 else 0
+        self._recent.append(realized_pnl)

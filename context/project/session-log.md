@@ -34,7 +34,23 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
   passent plus le mot de passe du coffre ni ne demandent de changement de compte ; un terminal sur un autre compte est refusé.
 - Non éprouvé contre un vrai MetaTrader (fermé) ; tests avec une fausse table et un faux paquet, plus une lecture réelle de la table.
 
-Pas fait : C7, vraie base, `push`. Prochain : C7 (décision complète dans la porte).
+C3-b et G4 commités ensemble (`6b81f7a`, local), suite complète verte (4159 réussis, 16 ignorés).
+
+**Lot C7 (décision complète dans la porte), même jour** :
+- `platform/engine/context.py` : le `TradingContext` que le cœur construirait, depuis l'instantané simulé (positions ouvertes et leurs
+  stops, risque ouvert et corrélé, transactions du jour, série de pertes) ; ce qui ne se rejoue pas est listé dans `NOT_MODELLED`
+  (calendrier, connexion, agent, interrupteurs, règles du fournisseur, symboles permis) ; fenêtres, plafond de spread et N8 rejoués
+  seulement si `SimulatedAccountRules` les donne.
+- `LocalRiskGate` n'a plus de logique propre : il appelle `domain/risk/decision.decide`, la fonction de `RiskService.review`. L'allocation
+  et la fraction de risque de la stratégie sont deux `RiskInputs.extra_caps` (dans le minimum, jamais une hausse). Refus `locked:`,
+  `allowance:`, `sizing:` (termes de l'ordre) et nouveau `check:` ; `EntryDecision.reasons` et `.decision` gardent tout.
+  **Changements de comportement en backtest** : porte de coût (0,25 par défaut), cible du mauvais côté, risque ouvert et corrélé *après*
+  l'entrée, dimensionnement sur min(solde, équité), allowance arrondie au plancher après la fraction.
+- Parité P1 : 200 situations tirées (83 approbations, 13 sortes de refus), mêmes approbation, volume et raisons que `decide` sur le
+  contexte du cœur — **transcrit de `RiskService._build`**, pas le service en base. Test moteur : une 2ᵉ entrée refusée
+  `open_risk_too_high` parce que la 1ʳᵉ est vue avec son stop.
+
+Pas fait : vraie base, `push`. Prochain : G2-a (essai du client live), puis D1.
 
 ## 2026-11-28 (**lot C6 : la gouvernance**)
 
