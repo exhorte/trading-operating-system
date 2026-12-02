@@ -110,6 +110,7 @@ Complexité (effort d'un agent, indicatif) : **S** < 1 jour · **M** 1–3 jours
 | C3-b | SDK complet : `strategy.toml` lu strictement (`StrategyManifest`, `load_entrypoint` qui refuse de mêler deux artefacts), `StrategyParams` (modèle figé, schéma JSON, empreintes, hors bornes refusé), `enter(…, exit_plan=, risk_fraction=, tag=)` (stop et cible du bon côté, sinon refus), `ExitPlan` (cible et/ou durée maximale ; stop posé au remplissage), `exit()` et `move_stop()` (jamais plus loin du prix, refus codés, une seule sortie en vol), état JSON (`on_save`/`on_load`, ≤ 1 Mio, version de schéma), vue du compte injectable (`AccountView`, `EngineAccountView` qui compte toutes les positions ouvertes), `python/strategies/_template`, test « une stratégie n'importe que le SDK » ; manifeste et paramètres lisibles sans le moteur | **fait le 2026-12-02** (commit local) ; contrat 15 §2 aligné |
 | G4 | gestionnaire de terminaux : `infrastructure/mt5/terminal_manager.py` (table des processus Toolhelp par `ctypes`, sans dépendance) ; règle A10 **dans le worker** autour de chaque `initialize` (refus `terminal_not_running` sans terminal ouvert, au chemin du compte ; tout `terminal64.exe` descendant du worker fermé aussitôt, appel en échec `terminal_orphaned`) — la sonde du lanceur passe par le même worker (R27) ; codes transmis au cœur, constat du superviseur `terminal_not_running` / `terminal_orphaned` (entrées bloquées, nouvel essai) ; `login` réservé à une demande d'une personne (`may_switch_account`, route `connect` seulement ; les rattachements automatiques ne passent plus d'identifiants, R26) | **fait le 2026-12-02** (commit local) ; jamais éprouvé contre un vrai MetaTrader (fermé) |
 | C7 | décision complète dans la porte : `platform/engine/context.py` (`TradingContext` simulé, `NOT_MODELLED` déclaré), `LocalRiskGate` adaptateur de `domain/risk/decision.decide` (même fonction que `RiskService.review`), positions ouvertes et stops dans la vue du compte, allocation et fraction de risque en `extra_caps`, préfixe `check:` ; parité P1 sur 200 situations (83 approbations, 13 sortes de refus) | **fait le 2026-12-02** (commit local) ; parité mesurée contre une transcription de `RiskService._build`, pas contre le service en base |
+| G2-a | essai du client live : `DataClient` et `ExecutionClient` Python dans un `LiveNode` rc9 sous Windows, contre un faux cœur (processus séparé, lignes JSON sur un tuyau) ; `PAPER` par le client `Sandbox` ; rapport 22 ; l'essai est devenu le test de contrat `test_live_client_contract.py` | **fait le 2026-12-02** (commit local) : **H1 et H2 vraies, aucun repli** ; réconciliation au démarrage, protocole réel et remplissage des stops restent à G1/G2 |
 
 ### 3.2 Phase C — fondations (suite)
 
@@ -216,7 +217,7 @@ Contenu, dépendances et critères : **18 §9** (H0 à H6). Responsable possible
 1. ~~**C5** socle~~ (fait le 2026-11-28).
 2. ~~**C6** gouvernance~~ (fait le 2026-11-28) — ~~**C3-b** SDK complet~~ et ~~**G4** gestionnaire MT5~~ (faits le 2026-12-02).
 3. ~~**C7** décision complète dans la porte~~ (fait le 2026-12-02).
-4. **G2-a** essai du client live (tôt, pour connaître le repli).
+4. ~~**G2-a** essai du client live~~ (fait le 2026-12-02 : H1 et H2 vraies).
 5. **D1** registre — en parallèle : **E1** (synthétique et CSV) et **H0** cockpit.
 6. **K1** un seul mode.
 7. **D4** S01/S02 portées.

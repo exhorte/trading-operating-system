@@ -426,8 +426,8 @@ rapports). Un artefact est cité en base par son empreinte SHA-256 et son chemin
 
 | # | Hypothèse | Comment la vérifier | Lot | Repli si elle tombe |
 |---|---|---|---|---|
-| H1 | Un `ExecutionClient` et un `DataClient` Python s'écrivent en v2 rc9 et tournent dans un `TradingNode` sous Windows | essai minimal avec un faux cœur sur le tuyau (test de contrat) | G2-a | client d'exécution « mince » : l'hôte n'utilise pas de `TradingNode` mais un `BacktestEngine` piloté pas à pas par les données live (même stratégie, même SDK) |
-| H2 | Le venue simulé de Nautilus accepte des données live pour le `PAPER` | même essai, en mode paper | G2-a | `PAPER` par simulation de remplissage dans l'hôte, au prix du carnet L1 de la cotation |
+| H1 | Un `ExecutionClient` et un `DataClient` Python s'écrivent en v2 rc9 et tournent dans un `TradingNode` sous Windows | essai minimal avec un faux cœur sur le tuyau (test de contrat) | G2-a — **vérifiée le 2026-12-02** (22, `test_live_client_contract.py`) | client d'exécution « mince » : l'hôte n'utilise pas de `TradingNode` mais un `BacktestEngine` piloté pas à pas par les données live (même stratégie, même SDK) |
+| H2 | Le venue simulé de Nautilus accepte des données live pour le `PAPER` | même essai, en mode paper | G2-a — **vérifiée le 2026-12-02** (client `Sandbox`, modèle de frais explicite) | `PAPER` par simulation de remplissage dans l'hôte, au prix du carnet L1 de la cotation |
 | H3 | Un backtest donne le même manifeste et les mêmes nombres sous Windows (processus) et Linux (conteneur) | rejouer le test de contrat dans le conteneur | G1-b | le manifeste note la plateforme ; la parité est exigée par plateforme, pas entre plateformes |
 | H4 | `SET LOCAL ROLE` fonctionne avec le pool psycopg (rôle remis à la fin de la transaction) | test sur base jetable | C5 (21) — **vérifiée le 2026-11-28** (`tests/db/test_database_roles.py`) | une connexion dédiée par rôle (pools séparés) |
 | H5 | Optuna `RDBStorage` accepte un schéma dédié (`options=-csearch_path=optuna`) | test sur base jetable | F2 | stockage en mémoire + persistance de chaque essai dans `backtest_run` |

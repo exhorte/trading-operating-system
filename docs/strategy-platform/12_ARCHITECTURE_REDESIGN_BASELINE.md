@@ -155,7 +155,7 @@ sauvegarde planifiée. **Aucun de ces éléments n'est opérationnel**, même pa
 | R20 | Migration appliquée sans accord au démarrage (E3) | H | `serve` refuse les migrations en attente ; `db migrate` avec sauvegarde vérifiée | C5 |
 | R21 | Backtests plus permissifs que le live (E2) : sur-estimation systématique | H | décision complète du noyau dans la porte ; test de parité porte ↔ `RiskService.review` sur les mêmes entrées | C7 |
 | R22 | Cycles d'import du noyau qui gênent l'extraction des ports | M | casser les cycles au fil des lots, test d'architecture qui interdit d'en ajouter | K1, J1 |
-| R23 | Client d'exécution Python Nautilus v2 non éprouvé (13 H1) | H | essai tôt (G2-a), repli défini | G2-a |
+| R23 | Client d'exécution Python Nautilus v2 non éprouvé (13 H1) | H | essai tôt (G2-a), repli défini — **essai fait le 2026-12-02 : H1 et H2 vraies, pas de repli** (22) | G2-a |
 | R24 | Non-déterminisme Windows / Linux (conteneur) | M | manifeste avec la plateforme ; parité exigée par plateforme | G1-b |
 | R25 | Contention du poste : backtests contre temps réel | H | priorité basse, concurrence bornée, fenêtre de calme | C5, E2 |
 | R26 | Un `login()` de `Mt5Client.connect` change le compte d'un terminal (isolation) | M | le gestionnaire de terminaux associe un terminal à un compte ; `login` réservé à un geste humain | G4 |

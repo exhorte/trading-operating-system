@@ -50,7 +50,17 @@ C3-b et G4 commités ensemble (`6b81f7a`, local), suite complète verte (4159 r�
   contexte du cœur — **transcrit de `RiskService._build`**, pas le service en base. Test moteur : une 2ᵉ entrée refusée
   `open_risk_too_high` parce que la 1ʳᵉ est vue avec son stop.
 
-Pas fait : vraie base, `push`. Prochain : G2-a (essai du client live), puis D1.
+Pas fait : vraie base. Branche poussée sur demande d'Exhorte (`237c23e..7fbc556`).
+
+**Lot G2-a (essai du client live), même jour** : `DataClient` et `ExecutionClient` Python dans un `LiveNode` rc9 sous Windows, contre un
+faux cœur dans un processus séparé (lignes JSON sur un tuyau), avec le vrai `TradingOsStrategy` : entrée avec cible (liste de 3 ordres),
+remplissage, position, sortie, enfants annulés ; refus du cœur reçu comme `OrderRejected` avec sa raison ; `PAPER` par le client `Sandbox`
+de Nautilus sur les cotations du tuyau. **H1 et H2 vraies, aucun repli** (rapport 22). L'essai est le test de contrat
+`test_live_client_contract.py` (clients d'essai dans `tests/support/`, pas en production). Appris : `on_quote`, `client_order_ids()`,
+`add_simulated_exec_client` avec un modèle de frais, panique Rust = processus tué (un hôte par processus). Reste à G2 : réconciliation,
+protocole réel, remplissage des stops.
+
+Prochain : D1 (registre), avec E1 et H0 en parallèle.
 
 ## 2026-11-28 (**lot C6 : la gouvernance**)
 
