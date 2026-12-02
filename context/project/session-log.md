@@ -6,6 +6,36 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-12-02 (**lot C3-b : le SDK complet des stratégies**)
+
+- `platform/sdk/params.py` (`StrategyParams` figé, schéma JSON, empreintes, hors bornes refusé `params_invalid`) et `manifest.py`
+  (`strategy.toml` lu strictement, durée de chauffe ISO 8601, dépendances épinglées et hachées, `load_entrypoint` qui refuse de mêler
+  deux artefacts) — tous deux lisibles sans Nautilus (test d'architecture).
+- `TradingOsStrategy` : paramètres validés à la construction, `enter(…, exit_plan=, risk_fraction=, tag=)` (stop et cible du mauvais
+  côté refusés sans ordre), `ExitPlan` (cible et/ou durée maximale ; sans cible, le stop est posé au remplissage), `exit()` et
+  `move_stop()` (jamais plus loin du prix, une seule sortie en vol, refus codés, journal `management`), état JSON ≤ 1 Mio avec version de
+  schéma, vue du compte injectable (`AccountView` ; `EngineAccountView` compte désormais toutes les positions ouvertes du compte).
+  Porte de risque : `risk_fraction` appliquée après les plafonds (`strategy_risk_fraction`).
+- `python/strategies/_template` (croisement de moyennes, **squelette, pas une stratégie à exploiter**), test « une stratégie n'importe
+  que le SDK ». Contrat 15 §2, §8, §9 aligné.
+- **Réparé** : `docs/strategy-platform/21_IMPLEMENTATION_MASTER_PLAN.md` avait été abîmé au commit du lot C6 (`237c23e`) — chaque « g »
+  remplacé par « e ». Reconstruit depuis `e1a5cdb` plus les deux vrais changements de C6 (vérifié : la reconstruction, abîmée de la même
+  façon, redonne exactement le fichier commité). Aucun autre fichier de ce commit n'était touché.
+
+**Lot G4 (gestionnaire de terminaux MT5), même jour** :
+- `infrastructure/mt5/terminal_manager.py` : table des processus Windows (Toolhelp, `ctypes`, sans dépendance) et règle A10 appliquée
+  **dans le worker** autour de chaque `initialize` : sans MetaTrader ouvert (au chemin du compte), refus `terminal_not_running` et le
+  paquet n'est même pas appelé ; tout `terminal64.exe` descendant du worker est fermé aussitôt et l'appel échoue `terminal_orphaned`
+  (R16). La sonde du lanceur passe par le même worker (R27).
+- Codes transmis par le répartiteur, refus nommés dans `Mt5Client.connect`, constat du superviseur du même nom (entrées bloquées,
+  nouvel essai), code de la dernière erreur gardé par `AccountService.last_error_code`.
+- R26 : seul `POST /api/accounts/{id}/connect` (une personne) et la découverte peuvent connecter le terminal à un compte
+  (`may_switch_account`, `by_person`). **Changement de comportement** : le pilote, le superviseur et la séquence de démarrage ne
+  passent plus le mot de passe du coffre ni ne demandent de changement de compte ; un terminal sur un autre compte est refusé.
+- Non éprouvé contre un vrai MetaTrader (fermé) ; tests avec une fausse table et un faux paquet, plus une lecture réelle de la table.
+
+Pas fait : C7, vraie base, `push`. Prochain : C7 (décision complète dans la porte).
+
 ## 2026-11-28 (**lot C6 : la gouvernance**)
 
 Décision d'Exhorte : le geste renforcé est **la phrase secrète seule** (ADR 0052, documents mis à jour, `e1a5cdb`). Puis, sur la branche :

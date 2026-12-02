@@ -34,7 +34,11 @@ def _load_backend(name: str) -> Any:
         return FakeMt5.demo()
     import MetaTrader5 as mt5  # the one and only import of the package
 
-    return mt5
+    from trading_os.infrastructure.mt5.terminal_manager import guard_terminal
+
+    # 13 A10: the worker never starts MetaTrader — initialize is refused without a running terminal, and a terminal it started anyway
+    # is closed at once (R16, R27).
+    return guard_terminal(mt5)
 
 
 def serve(backend: Any, stdin: Any = None, stdout: Any = None) -> None:

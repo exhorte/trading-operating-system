@@ -80,12 +80,14 @@ async def test_the_client_connects_through_the_subprocess_with_a_password(transp
     from pydantic import SecretStr
 
     client = Mt5Client(transport, account_id="SIM")
-    info = await client.connect(login=1000001, server="Sim-Server", password=SecretStr("sim-password"))
+    info = await client.connect(
+        login=1000001, server="Sim-Server", password=SecretStr("sim-password"), may_switch_account=True
+    )
     assert info.login == 1000001 and client.connected
     assert (await client.symbol_spec("EURUSDm")) is not None
     with pytest.raises(ConnectFailed):
         await Mt5Client(SubprocessTransport(backend="fake"), account_id="SIM").connect(
-            login=1000001, server="Sim-Server", password=SecretStr("wrong-password-xyz")
+            login=1000001, server="Sim-Server", password=SecretStr("wrong-password-xyz"), may_switch_account=True
         )
 
 
@@ -97,7 +99,9 @@ async def test_no_password_reaches_any_log(caplog: pytest.LogCaptureFixture) -> 
     try:
         client = Mt5Client(transport, account_id="SIM")
         with pytest.raises(ConnectFailed) as caught:
-            await client.connect(login=1000001, server="Sim-Server", password=SecretStr("leaky-password-abc"))
+            await client.connect(
+                login=1000001, server="Sim-Server", password=SecretStr("leaky-password-abc"), may_switch_account=True
+            )
         assert "leaky-password-abc" not in str(caught.value)
     finally:
         await transport.close()

@@ -6,6 +6,9 @@ method that places, modifies or closes anything: the worker would refuse it anyw
 
 Connection (ADR 0013): a password is optional. With one, the terminal is initialised with the credentials; without, the
 core attaches to the terminal as it is, and — if it is on another login — asks MT5 to switch to an account it already knows.
+Logging a terminal into an account (credentials or switch) happens **only when a person asked** (``may_switch_account``, risk R26
+of 12 §9): an automatic attach takes the terminal as it is and is refused if it holds another account. The worker never starts
+MetaTrader (13 A10): ``terminal_not_running`` / ``terminal_orphaned`` come back as named refusals.
 Either way the attached account is **verified** against the expected login and server before the connection counts.
 The password lives in memory for the duration of the call only: it is registered with the log masker and forgotten right after.
 """
@@ -116,8 +119,11 @@ class Mt5Client:
         terminal_path: str | None = None,
         password: SecretStr | None = None,
         timeout_s: int = 60,
+        may_switch_account: bool = False,
     ) -> Mt5AccountInfo:
-        secret = password.get_secret_value() if password else None
+        """Attach to the terminal. Only a person's own request may log a terminal into an account (``may_switch_account``, R26): an
+        automatic attach (pilot, supervisor, start sequence) takes the terminal as it is and is refused if it holds another account."""
+        secret = password.get_secret_value() if password and may_switch_account else None
         register_secret(secret)  # masked while it exists anywhere; forgotten in `finally`
         try:
             kwargs: dict[str, Any] = {"timeout": timeout_s * 1000}
@@ -128,6 +134,11 @@ class Mt5Client:
             try:
                 started = await self._transport.call("initialize", **kwargs)
             except WorkerError as error:
+                if error.code in (
+                    "terminal_not_running",
+                    "terminal_orphaned",
+                ):  # 13 A10: the worker never starts MetaTrader
+                    raise ConnectFailed(str(error), code=error.code) from None
                 raise ConnectFailed(
                     f"the MT5 terminal could not be started: {error}", code="terminal_unavailable"
                 ) from None
@@ -138,7 +149,7 @@ class Mt5Client:
                     code="login_failed" if secret else "terminal_unavailable",
                 )
             info = await self._account_info_or_none()
-            if (info is None or info.login != login) and not secret:
+            if (info is None or info.login != login) and not secret and may_switch_account:
                 switched = await self._transport.call("login", login, server=server)
                 if not switched:
                     raise ConnectFailed(

@@ -17,6 +17,10 @@ ENGINE_FREE_EVEN_INSIDE_THE_BOUNDARY = (
     "platform/engine/risk_gate.py",
     "platform/engine/manifest.py",
     "platform/engine/__init__.py",
+    # the registry and the inspector read manifests and parameter models without the engine (15 §2.2, §2.3)
+    "platform/sdk/__init__.py",
+    "platform/sdk/manifest.py",
+    "platform/sdk/params.py",
 )
 
 
@@ -48,6 +52,18 @@ def test_only_the_engine_boundary_and_the_sdk_import_nautilus() -> None:
 def test_the_risk_gate_and_the_manifests_are_engine_free() -> None:
     importers = set(nautilus_importers())
     assert not importers & set(ENGINE_FREE_EVEN_INSIDE_THE_BOUNDARY)
+
+
+def test_reading_a_manifest_or_a_parameter_model_does_not_load_the_engine() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; import trading_os.platform.sdk.manifest, trading_os.platform.sdk.params, trading_os.platform.sdk; "
+        "print(any(m == 'nautilus_trader' or m.startswith('nautilus_trader.') for m in sys.modules))"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False", out.stderr
 
 
 def test_the_domain_never_imports_the_platform() -> None:

@@ -48,6 +48,12 @@ class EntryRequest:
     stop_loss: float
     spread: float
     commission_per_lot_round_trip: float = 0.0
+    # The strategy's own reduction of the risk it accepts (15 §2.1): in ]0, 1], applied after every cap, never a way to exceed one.
+    risk_fraction: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 < self.risk_fraction <= 1.0:
+            raise ValueError(f"risk_fraction must be in ]0, 1], got {self.risk_fraction}")
 
 
 @dataclass(frozen=True)
@@ -55,7 +61,8 @@ class EntryDecision:
     allowed: bool
     volume_lots: float = 0.0
     risk_percent: float = 0.0
-    binding: str | None = None  # what decided the risk percent: the allowance's binding cap, or "strategy_allocation"
+    # what decided the risk percent: the allowance's cap, "strategy_allocation" or "strategy_risk_fraction"
+    binding: str | None = None
     refusal: str | None = None  # stable machine code when not allowed
     sizing: SizingResult | None = None
 
@@ -107,6 +114,8 @@ class LocalRiskGate:
         risk_percent, binding = allowance.risk_percent, allowance.binding_cap
         if self.strategy_max_risk_percent is not None and self.strategy_max_risk_percent < risk_percent:
             risk_percent, binding = self.strategy_max_risk_percent, "strategy_allocation"
+        if request.risk_fraction < 1.0:
+            risk_percent, binding = risk_percent * request.risk_fraction, "strategy_risk_fraction"
         try:
             sized = size_position(
                 balance=snapshot.balance,

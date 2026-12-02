@@ -132,34 +132,47 @@ class TestConnect:
 
     async def test_connects_with_a_password(self) -> None:
         client = client_for(terminal())
-        info = await client.connect(login=LOGIN, server=SERVER, password=_secret(PASSWORD))
+        info = await client.connect(login=LOGIN, server=SERVER, password=_secret(PASSWORD), may_switch_account=True)
         assert info.server == SERVER and client.connected
+
+    async def test_an_automatic_attach_never_logs_the_terminal_into_an_account(self) -> None:
+        # R26: only a person's request may change the account a terminal holds. The pilot, the supervisor and the start sequence
+        # take the terminal as it is: on another account, the attach is refused and the terminal keeps its account.
+        for password in (None, _secret(PASSWORD)):  # a password given to an automatic attach is not used either
+            fake = terminal()
+            fake.initialize()
+            fake.current_login = 1000002
+            with pytest.raises(AccountMismatch):
+                await client_for(fake).connect(login=LOGIN, server=SERVER, password=password)
+            assert fake.current_login == 1000002
 
     async def test_switches_to_a_known_account_without_a_password(self) -> None:
         fake = terminal()
         fake.initialize()
         fake.current_login = 1000002  # the terminal is on the other account
         client = client_for(fake)
-        assert (await client.connect(login=LOGIN, server=SERVER)).login == LOGIN
+        assert (await client.connect(login=LOGIN, server=SERVER, may_switch_account=True)).login == LOGIN
 
     async def test_wrong_credentials(self) -> None:
         client = client_for(terminal())
         with pytest.raises(ConnectFailed) as caught:
-            await client.connect(login=LOGIN, server=SERVER, password=_secret("not-the-password"))
+            await client.connect(
+                login=LOGIN, server=SERVER, password=_secret("not-the-password"), may_switch_account=True
+            )
         assert caught.value.code == "login_failed" and not client.connected
         assert "not-the-password" not in str(caught.value) and PASSWORD not in str(caught.value)
 
     async def test_wrong_server(self) -> None:
         client = client_for(terminal())
         with pytest.raises(ConnectFailed) as caught:
-            await client.connect(login=LOGIN, server="Nope-Server", password=_secret(PASSWORD))
+            await client.connect(login=LOGIN, server="Nope-Server", password=_secret(PASSWORD), may_switch_account=True)
         assert caught.value.code == "login_failed"  # MT5 itself cannot tell a bad server from a bad password
         # Without a password the terminal must *switch* to the account, and MT5 refuses an unknown server the same way.
         fake = terminal()
         fake.initialize()
         fake.current_login = 1000002
         with pytest.raises(ConnectFailed) as switching:
-            await client_for(fake).connect(login=LOGIN, server="Nope-Server")
+            await client_for(fake).connect(login=LOGIN, server="Nope-Server", may_switch_account=True)
         assert switching.value.code == "login_failed"
 
     async def test_attached_to_the_right_login_on_another_server_is_a_server_mismatch(self) -> None:

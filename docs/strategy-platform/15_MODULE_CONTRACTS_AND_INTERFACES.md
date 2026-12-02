@@ -322,15 +322,29 @@ class ActionJournal(Protocol):       # écrit par le cœur (middleware de l'API)
 
 ```python
 class TradingOsStrategy(nautilus_trader.trading.Strategy):
-    params: StrategyParams                                     # modèle pydantic figé, validé à la construction
-    manifest: ClassVar[StrategyManifest]                       # lu depuis strategy.toml
+    params_model: ClassVar[type[StrategyParams] | None]        # modèle des paramètres de la classe
+    manifest: ClassVar[StrategyManifest | None]                # lu depuis strategy.toml (version du schéma d'état)
+    params: StrategyParams | None                              # validé à la construction (InvalidParamsError sinon)
 
+    def __init__(self, *, mapping, risk_gate, initial_balance, params=None, account_view: AccountView | None = None): ...
     def enter(self, side: Side, stop_loss: float, take_profit: float | None = None, *,
               exit_plan: ExitPlan | None = None, risk_fraction: float = 1.0, tag: str | None = None) -> EntryDecision: ...
-    def exit(self, position_id: str, *, reason: str) -> None: ...          # fermeture par la stratégie (passe par le cœur en live)
-    def move_stop(self, position_id: str, new_stop: float) -> None: ...    # jamais plus loin du prix (règle du noyau)
+    def exit(self, position_id: str, *, reason: str) -> ManagementResult: ...        # fermeture par la stratégie (par le cœur en live)
+    def move_stop(self, position_id: str, new_stop: float) -> ManagementResult: ...  # jamais plus loin du prix (règle du noyau)
+    def open_position_ids(self) -> list[str]: ...              # ses positions ouvertes, les plus anciennes d'abord
     decisions: list[RecordedDecision]                          # existant
+    management: list[ManagementResult]                         # chaque sortie et chaque déplacement de stop, faits ou refusés
     faults: list[StrategyFault]                                # existant
+
+@dataclass(frozen=True)
+class ExitPlan:
+    take_profit: float | None = None                           # au moins l'un des deux
+    max_duration: timedelta | None = None                      # sortie au temps ; sans cible, le stop est posé au remplissage
+
+class AccountView(Protocol):                                   # injectable ; défaut : EngineAccountView (portefeuille du moteur)
+    def snapshot(self, now: datetime) -> AccountSnapshot: ...
+    def entry_submitted(self, now: datetime) -> None: ...
+    def position_closed(self, realized_pnl: float) -> None: ...
 
     # rappels Nautilus habituels : on_start, on_bar, on_quote, on_order_*, on_position_*, on_save, on_load …
 ```
@@ -342,11 +356,20 @@ Règles du contrat :
 - `stop_loss` est obligatoire ; `take_profit` ou `exit_plan` (cible, break-even, sortie de séance, temps maximal) décrit la sortie.
 - Aucune méthode ne prend un volume. Un appel direct à `submit_order` / `submit_order_list` est **signalé par l'inspecteur** et, en live,
   redécidé par le cœur comme une intention sans aperçu.
-- `risk_fraction ∈ ]0, 1]` : réduit le risque accepté, ne l'augmente jamais.
+- `risk_fraction ∈ ]0, 1]` : réduit le risque accepté, ne l'augmente jamais ; appliquée après tous les plafonds (`binding` vaut alors
+  `strategy_risk_fraction`). Hors de l'intervalle : `ValueError` (erreur de programmation, le run échoue).
+- Un stop ou une cible du mauvais côté du prix d'entrée est **refusé sans ordre** (`invalid:stop_loss_side`, `invalid:take_profit_side`).
+- `exit()` et `move_stop()` rendent un `ManagementResult` (`done`, ou `refusal` stable) : `unknown_position`, `not_own_position`,
+  `position_closed`, `exit_pending` (une fermeture est déjà en vol), `no_stop_order`, `stop_further_from_price`, `stop_beyond_market`
+  (le stop serait au-delà du prix courant), `no_quote`. Une stratégie ne touche que ses propres positions.
 - Une exception dans un rappel est enregistrée (`faults`) et remontée : en backtest, le run échoue (`StrategyFaultError`, existant) ; en
   live, l'hôte envoie `fault` et le superviseur suspend les entrées du déploiement.
 - **État** : `on_save()` rend un dictionnaire JSON (≤ 1 Mio) ; l'hôte l'envoie au cœur (`state.saved`), rangé avec le déploiement ;
-  `on_load()` le reçoit au redémarrage. La version du schéma d'état est celle de la version de stratégie.
+  `on_load()` le reçoit au redémarrage. La version du schéma d'état est celle de la version de stratégie. La classe de base traduit
+  vers le `dict[str, bytes]` du moteur (clés `tradingos.state`, `tradingos.state_schema`) ; trop gros : `state_too_large` ; schéma
+  différent : `state_schema_mismatch` (jamais un chargement partiel).
+- Le manifeste et les paramètres se lisent **sans le moteur** (`import trading_os.platform.sdk.manifest` ne charge pas Nautilus, test
+  d'architecture) ; `load_entrypoint` importe le code d'un artefact depuis son dossier et refuse un module de même nom venu d'ailleurs.
 
 ### 2.2 Manifeste de stratégie (`strategy.toml`, à la racine de l'artefact)
 
@@ -752,6 +775,10 @@ Les événements `agent.*` existants (agent MQL5 : `connected`, `heartbeat`…) 
 | `host_protocol_violation` · `host_silent` · `strategy_fault` | défauts d'hôte |
 | `rate_limited` | débit d'intentions ou d'appels dépassé |
 | `migration_pending` | `serve` refuse de démarrer |
+| `terminal_not_running` · `terminal_orphaned` | 13 A10 : aucun MetaTrader ouvert (un worker n'en démarre jamais) ; un rattachement en a démarré un, fermé aussitôt — codes du worker, du client MT5 et du superviseur |
+| `params_invalid` · `manifest_invalid` | configuration hors du schéma de paramètres ; `strategy.toml` absent ou invalide |
+| `state_too_large` · `state_schema_mismatch` | état de stratégie au-delà de 1 Mio ; état sauvé sous un autre schéma |
+| Refus du SDK | entrée : `no_quote`, `invalid:stop_loss_side`, `invalid:take_profit_side` ; gestion (§2.1) : `unknown_position`, `not_own_position`, `position_closed`, `exit_pending`, `no_stop_order`, `stop_further_from_price`, `stop_beyond_market` |
 | Refus du risque | préfixes existants et étendus : `locked:<raison>`, `allowance:<raison>`, `sizing:<raison>`, `portfolio:<raison>` (`opposing_intent`, `budget_exhausted`, `instrument_not_allowed`), `deployment:<raison>` (`not_running`, `unknown`, `authorization_expired`), `decision:<raison>` (`expired`, `consumed`, `deployment_mismatch`) |
 
 ---
@@ -766,6 +793,8 @@ Les événements `agent.*` existants (agent MQL5 : `connected`, `heartbeat`…) 
 | Protocole des hôtes | `tests/integration/hosting/test_host_protocol.py` (faux cœur, faux hôte) | G1, G2 |
 | RunSpec / RunResult | `tests/integration/research/test_runner_contract.py` | E2 |
 | Moteur épinglé | `tests/integration/platform/test_engine_contract.py` (existant) | chaque montée de version |
+| SDK (paramètres, manifeste, sorties, stop, fraction de risque, état) | `tests/integration/platform/test_sdk_contract.py` + `tests/unit/platform/test_sdk_params_and_manifest.py` | C3-b, chaque montée de version |
+| Imports des stratégies | `tests/architecture/test_strategy_imports.py` | C3-b (écrit plus tôt que prévu en D4) |
 | Runs de référence | `tests/golden/platform/*.json` (manifestes et résumés attendus) | E2, puis chaque montée |
 | `JobQueue` | `tests/db/test_job_queue.py` (bail, reprise, idempotence, concurrence) | C5 |
 | Rôles et verrous | `tests/db/test_research_schema.py` (existant) + `test_governance_schema.py`, `test_agents_schema.py` | C6, F3 |

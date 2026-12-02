@@ -48,6 +48,10 @@ class Finding(DomainModel):
 _POLICY: dict[str, tuple[tuple[Action, ...], tuple[Action, ...]]] = {
     "stale_market_data": ((Action.SAFE,), ()),
     "mt5_disconnected": ((Action.RECONNECT, Action.SAFE), ()),
+    # 13 A10: MetaTrader is not open (a worker never opens it), or a worker's attach started one, which was closed at once. Entries
+    # stay blocked; the next attach succeeds only once a person has opened MetaTrader with its agent.
+    "terminal_not_running": ((Action.RECONNECT, Action.SAFE), ()),
+    "terminal_orphaned": ((Action.RECONNECT, Action.SAFE), ()),
     "agent_heartbeat_stale": ((Action.SAFE,), (Action.DISARM,)),
     "database_unavailable": ((Action.SAFE,), (Action.HALT,)),
     "execution_failure": ((Action.SAFE, Action.RECONCILE), ()),

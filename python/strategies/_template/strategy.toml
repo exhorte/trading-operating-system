@@ -1,0 +1,24 @@
+# Squelette d'une nouvelle stratégie maison (15 §2.2). Copier le dossier, renommer le paquet `template_strategy`, puis ce manifeste.
+schemaVersion = 1
+
+[strategy]
+name = "template-ma-cross"
+display = "Modèle — croisement de moyennes (squelette, pas une stratégie à exploiter)"
+entrypoint = "template_strategy.strategy:TemplateStrategy"
+params = "template_strategy.params:TemplateParams"
+framework = "nautilus"
+license = "LicenseRef-Proprietary-Exhorte"
+
+[requirements]
+instruments = ["XAUUSD"]
+data = ["quotes"]
+timeframes = ["M5"]
+warmup = "PT3H"
+order_types = ["bracket"]
+venue_features = ["hedging"]
+
+[dependencies]
+python = []
+
+[state]
+schemaVersion = 1

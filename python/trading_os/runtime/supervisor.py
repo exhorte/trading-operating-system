@@ -196,10 +196,18 @@ class Supervisor:
         for account_id in sorted(connected):
             found += await self._account(account_id, now)
         for account_id in sorted(self._state.wanted - connected):
+            # 13 A10: a refused attach says why — MetaTrader closed, or a terminal a worker started (closed at once, R16)
+            code = self._accounts.last_error_code(account_id)
+            if code not in ("terminal_not_running", "terminal_orphaned"):
+                code = "mt5_disconnected"
+            detail = {
+                "terminal_not_running": "MetaTrader is not running: open it with its agent (a worker never starts it)",
+                "terminal_orphaned": "an attach started MetaTrader without its agent: it was closed; open it with its agent",
+            }.get(code, "the account is not connected and is being retried")
             found.append(
                 Finding(
-                    code="mt5_disconnected", component="mt5", severity=Severity.HIGH, observed_at=now,
-                    account_id=account_id, detail="the account is not connected and is being retried",
+                    code=code, component="mt5", severity=Severity.HIGH, observed_at=now,
+                    account_id=account_id, detail=detail,
                 )
             )  # fmt: skip
         return found

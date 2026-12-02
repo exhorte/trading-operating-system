@@ -125,6 +125,29 @@ async def test_a_database_outage_only_blocks_entries_when_nothing_is_automatic(
 # ------------------------------------------------------------------------------------------------------ the terminal
 
 
+@pytest.mark.parametrize("code", ["terminal_not_running", "terminal_orphaned"])
+async def test_a_terminal_a_worker_may_not_start_is_named_and_blocks_entries(
+    h: Harness, monkeypatch: pytest.MonkeyPatch, code: str
+) -> None:
+    """13 A10 (lot G4): MetaTrader closed, or started by an attach and closed at once — said by name, entries blocked, retried."""
+    from trading_os.infrastructure.mt5.client import Mt5Client
+
+    core = await make_ready_core(h, top=M.CONFIRM)
+    assert core.account is not None
+
+    async def refused(self: Mt5Client, **kwargs: Any) -> Any:
+        raise ConnectFailed("refused by the terminal manager", code=code)
+
+    monkeypatch.setattr(Mt5Client, "connect", refused)
+    await core.c.accounts.mark_lost(core.account.id, "the terminal went away")
+    await step(core)  # findings are collected, then the remedy (re-attach) is tried and refused
+    await step(core)  # the refusal is now named
+    assert code in codes(core) and "mt5_disconnected" not in codes(core)
+    assert any(code in reason for reason in core.c.supervisor.degraded_for(core.account.id))
+    assert core.c.accounts.last_error_code(core.account.id) == code
+    assert not core.c.autonomy.halted()
+
+
 async def test_a_dead_terminal_is_reattached_and_entries_are_blocked_meanwhile(h: Harness) -> None:
     core = await make_ready_core(h, top=M.CONFIRM)
     assert core.account is not None

@@ -49,6 +49,9 @@ ALLOWED_FUNCTIONS: frozenset[str] = frozenset(
     }
 )
 
+# Failures the worker names itself (13 A10, ``terminal_manager``): their code reaches the core as is; any other exception is "exception".
+PASSED_THROUGH_CODES = frozenset({"terminal_not_running", "terminal_orphaned"})
+
 # Fields dropped from results before they leave the worker. The account holder's name is personal data and every
 # event the core publishes is persisted and immutable (ADR 0009).
 STRIPPED_FIELDS: dict[str, frozenset[str]] = {"account_info": frozenset({"name"})}
@@ -114,7 +117,13 @@ def dispatch(module: Any, request: dict[str, Any]) -> dict[str, Any]:
         message = f"{type(error).__name__}: {error}"
         if secret:
             message = message.replace(secret, "***")
-        return {"id": request_id, "ok": False, "code": "exception", "error": message}
+        code = getattr(error, "code", None)
+        return {
+            "id": request_id,
+            "ok": False,
+            "code": code if code in PASSED_THROUGH_CODES else "exception",
+            "error": message,
+        }
     for field in STRIPPED_FIELDS.get(name, ()):
         if isinstance(result, dict):
             result.pop(field, None)

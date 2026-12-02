@@ -161,6 +161,9 @@ class AccountService:
         self._commissions: dict[str, CommissionReading] = {}
         self._connecting: set[str] = set()
         self._errors: dict[str, str] = {}
+        self._error_codes: dict[
+            str, str
+        ] = {}  # stable code of the last failed attach (13 A10: terminal_not_running, …)
         self._guards: list[Guard] = []
         self._lock = asyncio.Lock()
         self.active_account_id: str | None = None
@@ -213,6 +216,10 @@ class AccountService:
 
     def connected_ids(self) -> list[str]:
         return list(self._sessions)
+
+    def last_error_code(self, account_id: str) -> str | None:
+        """Stable code of the last failed attach of this account, while it is not attached (None once it is)."""
+        return self._error_codes.get(account_id)
 
     def _status_of(self, account_id: str) -> tuple[AccountStatus, str | None]:
         if account_id in self._sessions:
@@ -368,7 +375,10 @@ class AccountService:
             self._require_none_connected_but(probe.id)
             client = self._factory(probe)
             try:
-                info = await client.connect(login=login, server=server, terminal_path=terminal_path, password=password)
+                # a person's request (the discovery form): logging the terminal into this account is what they asked (R26)
+                info = await client.connect(
+                    login=login, server=server, terminal_path=terminal_path, password=password, may_switch_account=True
+                )
                 return await self._read_facts(client, info, terminal_path, now)
             finally:
                 with contextlib.suppress(TradingOsError):
@@ -454,7 +464,9 @@ class AccountService:
         return (deposits[0].profit, client.to_utc(deposits[0].time)) if deposits else None
 
     # ------------------------------------------------------------------------------------------ connections
-    async def connect(self, account_id: str, password: SecretStr | None = None) -> Account:
+    async def connect(self, account_id: str, password: SecretStr | None = None, *, by_person: bool = False) -> Account:
+        """Attach the account's terminal. ``by_person``: a person asked (the API's connect route) — only then may the terminal be logged
+        into the account (password, or a switch to an account it knows). Automatic attaches take the terminal as it is (R26)."""
         async with self._lock:
             account = await self._repos.accounts.require(account_id)
             if account_id in self._sessions:
@@ -463,13 +475,18 @@ class AccountService:
             self._connecting.add(account_id)
             client = self._factory(account)
             try:
-                secret = password or await self._credentials.get(account_id)
+                secret = (password or await self._credentials.get(account_id)) if by_person else None
                 info = await client.connect(
-                    login=account.login, server=account.server, terminal_path=account.terminal_path, password=secret
+                    login=account.login,
+                    server=account.server,
+                    terminal_path=account.terminal_path,
+                    password=secret,
+                    may_switch_account=by_person,
                 )
             except TradingOsError as error:
                 self._connecting.discard(account_id)
                 self._errors[account_id] = error.safe_message
+                self._error_codes[account_id] = error.code
                 await self._events.publish(
                     AccountErrored(account_id=account_id, code=error.code, detail=error.safe_message)
                 )
@@ -485,6 +502,7 @@ class AccountService:
                 raise
             self._connecting.discard(account_id)
             self._errors.pop(account_id, None)
+            self._error_codes.pop(account_id, None)
             self._sessions[account_id] = AccountSession(account, client, info, self._clock.now())
         await self._events.publish(
             AccountConnected(

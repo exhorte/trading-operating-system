@@ -135,7 +135,7 @@ async def set_trading(account_id: str, body: TradingSwitchRequest, c: Core) -> A
 
 @router.post("/{account_id}/connect", response_model=Account, summary="Attach the account's terminal")
 async def connect(account_id: str, c: Core, body: ConnectRequest | None = None) -> Account:
-    return await c.accounts.connect(account_id, body.password if body else None)
+    return await c.accounts.connect(account_id, body.password if body else None, by_person=True)
 
 
 @router.post(

@@ -198,7 +198,7 @@ async def test_a_password_comes_from_the_store_or_the_call_and_never_leaks(
     created = await accounts.create(exness(login=4_000_004, terminal_path="C:/MT5/pw"))
     password = f"pw-{created.login}"
     with pytest.raises(ConnectFailed) as wrong:
-        await accounts.connect(created.id, SecretStr("not-the-password-xyz"))
+        await accounts.connect(created.id, SecretStr("not-the-password-xyz"), by_person=True)
     assert wrong.value.code == "login_failed" and "not-the-password-xyz" not in str(wrong.value)
 
     h.credentials = EnvCredentialStore()
@@ -206,7 +206,7 @@ async def test_a_password_comes_from_the_store_or_the_call_and_never_leaks(
         repos=h.repos, events=h.events, clock=h.clock, credentials=h.credentials, mt5_factory=h.mt5_factory
     )
     monkeypatch.setenv(EnvCredentialStore.variable(created.id), password)
-    await accounts.connect(created.id)  # the store supplies it
+    await accounts.connect(created.id, by_person=True)  # the store supplies it (a person asked: R26)
     assert accounts.is_connected(created.id)
     everything = repr(h.recorder.events) + caplog.text + repr(await accounts.accounts())
     assert password not in everything and "not-the-password-xyz" not in everything
