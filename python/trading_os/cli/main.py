@@ -11,6 +11,7 @@
     validate                   the validation bench: one strategy, one frozen configuration, one past period (ADR 0026)
     launcher plan | status      look at the machine and plan a start-up (read-only, ADR 0038)
     mcp                         the read-only MCP server (needs the ``mcp`` extra)
+    strategies register-builtin the strategies of python/strategies as registry versions (same code = same version)
     gen-types                   generate the cockpit's TypeScript types from the core's own schemas
 
 Nothing here places an order, arms the autonomy or changes a rule: those are gestures a person makes in the cockpit.
@@ -148,6 +149,17 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--digits", type=int, default=5, help="price decimals of the symbol")
     check.add_argument("--out-dir", type=Path, default=Path("exports/validation"))
     check.set_defaults(handler=_validate)
+
+    strategies = commands.add_parser("strategies", help="the strategy registry (lot D1)").add_subparsers(
+        dest="strategies_command", required=True
+    )
+    builtin = strategies.add_parser(
+        "register-builtin", help="register python/strategies/* as versions (same code = same version)"
+    )
+    builtin.add_argument(
+        "names", nargs="*", help="folder names; default: every strategy (the template only when named)"
+    )
+    builtin.set_defaults(handler=_register_builtin)
 
     commands.add_parser("mcp", help="the read-only MCP server on stdio").set_defaults(handler=_mcp)
 
@@ -506,6 +518,22 @@ def _spread_history(args: argparse.Namespace) -> int:
                 print("\n".join(render(report)))
 
     run(go())
+    return 0
+
+
+def _register_builtin(args: argparse.Namespace) -> int:
+    from trading_os.app.config import REPO_ROOT
+    from trading_os.cli.strategies import register_builtin, render
+
+    done = run(
+        register_builtin(
+            _database_url(),
+            strategies_root=REPO_ROOT / "python" / "strategies",
+            artifacts_root=REPO_ROOT / "var" / "artifacts",
+            names=args.names,
+        )
+    )
+    print("\n".join(render(done)))
     return 0
 
 

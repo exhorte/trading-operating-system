@@ -523,6 +523,10 @@ export interface ConditionView {
   reasonCodes: string[];
 }
 export type Confidence = "CONFIRMED" | "PROBABLE" | "WEAK" | "CONFLICT" | "NONE";
+export interface ConfigCreateRequest {
+  params: Record<string, unknown>;
+  label?: string;
+}
 /** Optional: without a password the core attaches to the terminal as it is (already logged in), or reads the vault the user opted into (ADR 0013). A password given here is used for this call only. */
 export interface ConnectRequest {
   password?: string | null;
@@ -1323,6 +1327,12 @@ export interface ReconciliationReport {
   confirmed: number;
   mismatches: Mismatch[];
 }
+/** What ``register-builtin`` (or an import) did: ``created`` is false when the same code was already a version. */
+export interface Registered {
+  strategyId: string;
+  version: StrategyVersionSummary;
+  created: boolean;
+}
 export interface RegisteredTerminal {
   terminalId: string;
   label: string;
@@ -1467,7 +1477,7 @@ export interface RuleVersionView {
   deferralReasons: GuardReason[];
   cancelledAt: string | null;
   dayStartedSince: boolean;
-  status: VersionStatus;
+  status: tradingosdomainaccountsrulesledgerVersionStatus;
   cancellable: boolean;
 }
 export interface RulesOverview {
@@ -1572,6 +1582,37 @@ export interface StartupStatus {
   canAuthorizeAutomatic: boolean;
   authorizeBlockers: string[];
 }
+export interface StatusEntry {
+  status: tradingosplatformstrategiesmodelsVersionStatus;
+  actorKind: "human" | "agent" | "system";
+  actor: string;
+  note?: string;
+  recordedAt: string;
+}
+export interface StrategyConfig {
+  configId: string;
+  versionId: string;
+  params: Record<string, unknown>;
+  configSha256: string;
+  label: string;
+  authorKind: "human" | "agent" | "system";
+  author: string;
+  createdAt: string;
+}
+export interface StrategyDetail {
+  strategyId: string;
+  name: string;
+  description: string;
+  author: string;
+  originKind: "builtin" | "zip" | "file" | "git" | "agent";
+  originRef: string | null;
+  framework: string;
+  licenseSpdx: string | null;
+  licenseStatus: "permissive" | "copyleft" | "declared_by_user" | "unknown" | "incompatible";
+  createdAt: string;
+  /** newest first */
+  versions: StrategyVersionSummary[];
+}
 export interface StrategyEvaluation {
   strategyId: string;
   symbol: string;
@@ -1587,6 +1628,51 @@ export interface StrategyEvaluation {
   takeProfit: number | null;
   costRatio: number | null;
   riskRewardRatio: number | null;
+}
+export interface StrategySummary {
+  strategyId: string;
+  name: string;
+  description: string;
+  author: string;
+  originKind: "builtin" | "zip" | "file" | "git" | "agent";
+  originRef: string | null;
+  framework: string;
+  licenseSpdx: string | null;
+  licenseStatus: "permissive" | "copyleft" | "declared_by_user" | "unknown" | "incompatible";
+  createdAt: string;
+  latestVersion: StrategyVersionSummary | null;
+}
+export interface StrategyVersionSummary {
+  versionId: string;
+  strategyId: string;
+  versionNo: number;
+  parentVersionId: string | null;
+  authorKind: "human" | "agent" | "system";
+  author: string;
+  codeSha256: string;
+  dependenciesSha256: string;
+  artifactPath: string;
+  createdAt: string;
+  /** the current status: the latest row of the version's history */
+  status: tradingosplatformstrategiesmodelsVersionStatus;
+}
+export interface StrategyVersionView {
+  versionId: string;
+  strategyId: string;
+  versionNo: number;
+  parentVersionId: string | null;
+  authorKind: "human" | "agent" | "system";
+  author: string;
+  codeSha256: string;
+  dependenciesSha256: string;
+  artifactPath: string;
+  createdAt: string;
+  /** the current status: the latest row of the version's history */
+  status: tradingosplatformstrategiesmodelsVersionStatus;
+  manifest: Record<string, unknown>;
+  paramSchema: Record<string, unknown>;
+  /** oldest first */
+  history: StatusEntry[];
 }
 /** A confirmed market-structure event on one timeframe. */
 export interface StructureShift {
@@ -1772,7 +1858,18 @@ export interface UpdateAccountRequest {
   terminalPath?: string | null;
   symbolSuffix?: string | null;
 }
-export type VersionStatus = "in_effect" | "pending" | "superseded" | "cancelled";
+export interface VersionCreateRequest {
+  /** a strategy artifact already in the store */
+  artifactSha256: string;
+  parentVersionId?: string | null;
+  /** what changed, recorded with the DRAFT status */
+  changes?: string;
+}
+export type VersionStatusInput = "DRAFT" | "INSPECTED" | "BACKTESTED" | "VALIDATED" | "APPROVED" | "DEPLOYED" | "RETIRED";
+export interface VersionStatusRequest {
+  status: VersionStatusInput;
+  reason?: string;
+}
 export interface Violation {
   type: ViolationType;
   detail: string;
@@ -1803,6 +1900,8 @@ export interface WhyNoTrade {
   evaluations: EvaluationLine[];
   evaluatedAt: string;
 }
+export type tradingosdomainaccountsrulesledgerVersionStatus = "in_effect" | "pending" | "superseded" | "cancelled";
+export type tradingosplatformstrategiesmodelsVersionStatus = "DRAFT" | "INSPECTED" | "BACKTESTED" | "VALIDATED" | "APPROVED" | "DEPLOYED" | "RETIRED";
 export type DrawdownPolicy = DrawdownPolicyOutput;
 export type DynamicRiskPolicy = DynamicRiskPolicyOutput;
 export type ExecutionLimits = ExecutionLimitsOutput;
@@ -2360,6 +2459,78 @@ export interface Operations {
     body: undefined;
     response: RiskStatus;
   };
+  strategies_list: {
+    method: "GET";
+    path: "/api/strategies";
+    pathParams: Record<string, never>;
+    query: { origin?: string | null; framework?: string | null; status?: VersionStatusInput | null; };
+    body: undefined;
+    response: StrategySummary[];
+  };
+  strategies_get_strategy: {
+    method: "GET";
+    path: "/api/strategies/{strategy_id}";
+    pathParams: { strategy_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: StrategyDetail;
+  };
+  strategies_list_versions: {
+    method: "GET";
+    path: "/api/strategies/{strategy_id}/versions";
+    pathParams: { strategy_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: StrategyVersionSummary[];
+  };
+  strategies_create_version: {
+    method: "POST";
+    path: "/api/strategies/{strategy_id}/versions";
+    pathParams: { strategy_id: string; };
+    query: Record<string, never>;
+    body: VersionCreateRequest;
+    response: Registered;
+  };
+  strategies_get_version: {
+    method: "GET";
+    path: "/api/strategy-versions/{version_id}";
+    pathParams: { version_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: StrategyVersionView;
+  };
+  strategies_list_configs: {
+    method: "GET";
+    path: "/api/strategy-versions/{version_id}/configs";
+    pathParams: { version_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: StrategyConfig[];
+  };
+  strategies_create_config: {
+    method: "POST";
+    path: "/api/strategy-versions/{version_id}/configs";
+    pathParams: { version_id: string; };
+    query: Record<string, never>;
+    body: ConfigCreateRequest;
+    response: StrategyConfig;
+  };
+  strategies_params_schema: {
+    method: "GET";
+    path: "/api/strategy-versions/{version_id}/params-schema";
+    pathParams: { version_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: Record<string, unknown>;
+  };
+  strategies_request_status: {
+    method: "POST";
+    path: "/api/strategy-versions/{version_id}/status";
+    pathParams: { version_id: string; };
+    query: Record<string, never>;
+    body: VersionStatusRequest;
+    response: StrategyVersionView;
+  };
   strategy_agreement: {
     method: "GET";
     path: "/api/strategy/agreement";
@@ -2561,6 +2732,15 @@ export const OPERATIONS: { [K in OperationId]: { method: Operations[K]["method"]
   risk_evaluate: { method: "POST", path: "/api/risk/evaluate" },
   risk_lockouts: { method: "GET", path: "/api/risk/lockouts" },
   risk_state: { method: "GET", path: "/api/risk/state" },
+  strategies_create_config: { method: "POST", path: "/api/strategy-versions/{version_id}/configs" },
+  strategies_create_version: { method: "POST", path: "/api/strategies/{strategy_id}/versions" },
+  strategies_get_strategy: { method: "GET", path: "/api/strategies/{strategy_id}" },
+  strategies_get_version: { method: "GET", path: "/api/strategy-versions/{version_id}" },
+  strategies_list: { method: "GET", path: "/api/strategies" },
+  strategies_list_configs: { method: "GET", path: "/api/strategy-versions/{version_id}/configs" },
+  strategies_list_versions: { method: "GET", path: "/api/strategies/{strategy_id}/versions" },
+  strategies_params_schema: { method: "GET", path: "/api/strategy-versions/{version_id}/params-schema" },
+  strategies_request_status: { method: "POST", path: "/api/strategy-versions/{version_id}/status" },
   strategy_agreement: { method: "GET", path: "/api/strategy/agreement" },
   strategy_intents: { method: "GET", path: "/api/strategy/intents" },
   strategy_proposals: { method: "GET", path: "/api/strategy/proposals" },

@@ -6,6 +6,26 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-12-04 (**lot D1 : le registre des stratégies**)
+
+- `platform/strategies/` : un dossier de stratégie devient un artefact immuable (`var/artifacts/strategies/<sha256>/`) ; manifeste lu
+  sur la copie, schéma des paramètres extrait dans un **processus enfant** (`-I -B`, délai) : le code d'une stratégie ne tourne pas
+  dans le cœur. Même code = même version (verrou consultatif par stratégie), version créée `DRAFT` par son auteur.
+- Échelle des statuts dans `lifecycle.py` ; `APPROVED` = `strategy:approve` + geste renforcé, consommé seulement si la transition est
+  permise ; `RETIRED` = `strategy:retire` ; `VALIDATED` refusé `evidence_missing` jusqu'aux lots E ; les statuts de preuve sont
+  enregistrés par les services (`record_status`), jamais par un agent.
+- Configurations : `jsonschema` contre le schéma stocké (déclaré dans `pyproject.toml`, REUSE_DECISIONS), défauts complétés,
+  `config_sha256` identique à celui du SDK.
+- API 15 §6.2 : 9 routes (`api/routes/strategies.py`), capacités déclarées, types du cockpit régénérés ;
+  `python -m trading_os strategies register-builtin` (le gabarit seulement s'il est nommé).
+- Vérifié : suite complète **4 419 passés, 16 ignorés** ; ruff et mypy propres. Acceptation sur `_template` (S01 attend D4).
+
+Pas fait : import, inspection, source, diff, déclaration de licence (D2, D3) ; aucun enregistrement dans la vraie base.
+
+Prochain : E1 (données synthétiques et CSV) et H0 (cockpit), puis K1 (un seul mode) et D4 (S01 et S02 portées).
+
+---
+
 ## 2026-12-02 (**lot C3-b : le SDK complet des stratégies**)
 
 - `platform/sdk/params.py` (`StrategyParams` figé, schéma JSON, empreintes, hors bornes refusé `params_invalid`) et `manifest.py`

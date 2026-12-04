@@ -111,6 +111,7 @@ Complexité (effort d'un agent, indicatif) : **S** < 1 jour · **M** 1–3 jours
 | G4 | gestionnaire de terminaux : `infrastructure/mt5/terminal_manager.py` (table des processus Toolhelp par `ctypes`, sans dépendance) ; règle A10 **dans le worker** autour de chaque `initialize` (refus `terminal_not_running` sans terminal ouvert, au chemin du compte ; tout `terminal64.exe` descendant du worker fermé aussitôt, appel en échec `terminal_orphaned`) — la sonde du lanceur passe par le même worker (R27) ; codes transmis au cœur, constat du superviseur `terminal_not_running` / `terminal_orphaned` (entrées bloquées, nouvel essai) ; `login` réservé à une demande d'une personne (`may_switch_account`, route `connect` seulement ; les rattachements automatiques ne passent plus d'identifiants, R26) | **fait le 2026-12-02** (commit local) ; jamais éprouvé contre un vrai MetaTrader (fermé) |
 | C7 | décision complète dans la porte : `platform/engine/context.py` (`TradingContext` simulé, `NOT_MODELLED` déclaré), `LocalRiskGate` adaptateur de `domain/risk/decision.decide` (même fonction que `RiskService.review`), positions ouvertes et stops dans la vue du compte, allocation et fraction de risque en `extra_caps`, préfixe `check:` ; parité P1 sur 200 situations (83 approbations, 13 sortes de refus) | **fait le 2026-12-02** (commit local) ; parité mesurée contre une transcription de `RiskService._build`, pas contre le service en base |
 | G2-a | essai du client live : `DataClient` et `ExecutionClient` Python dans un `LiveNode` rc9 sous Windows, contre un faux cœur (processus séparé, lignes JSON sur un tuyau) ; `PAPER` par le client `Sandbox` ; rapport 22 ; l'essai est devenu le test de contrat `test_live_client_contract.py` | **fait le 2026-12-02** (commit local) : **H1 et H2 vraies, aucun repli** ; réconciliation au démarrage, protocole réel et remplissage des stops restent à G1/G2 |
+| D1 | registre et versions : `platform/strategies/{models,artifacts,lifecycle,repository,registry}.py` ; un dossier devient un artefact immuable, son schéma de paramètres est lu dans un **processus enfant** ; même code = même version (verrou consultatif) ; API 15 §6.2 (9 routes) ; `python -m trading_os strategies register-builtin` ; `jsonschema` déclaré | **fait le 2026-12-04** (commit local) : enregistrée deux fois = une version ; `APPROVED` refusé à un agent par le registre **et** par la base ; vue `strategy_version_current` servie. **Écart** : S01 n'est pas encore portée (D4) — l'acceptation est faite sur `_template` ; import, inspection, source, diff, licence restent à D2/D3 |
 
 ### 3.2 Phase C — fondations (suite)
 
@@ -218,7 +219,7 @@ Contenu, dépendances et critères : **18 §9** (H0 à H6). Responsable possible
 2. ~~**C6** gouvernance~~ (fait le 2026-11-28) — ~~**C3-b** SDK complet~~ et ~~**G4** gestionnaire MT5~~ (faits le 2026-12-02).
 3. ~~**C7** décision complète dans la porte~~ (fait le 2026-12-02).
 4. ~~**G2-a** essai du client live~~ (fait le 2026-12-02 : H1 et H2 vraies).
-5. **D1** registre — en parallèle : **E1** (synthétique et CSV) et **H0** cockpit.
+5. ~~**D1** registre~~ (fait le 2026-12-04) — restent en parallèle : **E1** (synthétique et CSV) et **H0** cockpit.
 6. **K1** un seul mode.
 7. **D4** S01/S02 portées.
 8. **E2** backtests en service.

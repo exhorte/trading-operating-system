@@ -588,6 +588,13 @@ tué : run `failed`, `error.code = timeout`.
 | POST | `/strategy-versions/{versionId}/status` | selon le statut : `INSPECTED`/`BACKTESTED`/`VALIDATED` = service ; `APPROVED` = `strategy:approve` + geste ; `RETIRED` = `strategy:retire` | `{status, reason}` → historique ; `VALIDATED` exige les preuves du §1.3 de 17 |
 | POST | `/strategy-versions/{versionId}/license-declaration` | `strategy:license:declare` | `{statement}` → enregistrée, datée |
 
+**État au lot D1 (2026-12-04)** — servies : les trois lectures de `/strategies`, la création d'une version, la version, `params-schema`, les configurations et `status`. Écarts assumés jusqu'à D2 et D3 :
+
+- `POST /strategies/{strategyId}/versions` prend `{artifactSha256, parentVersionId?, changes}` : un artefact **déjà dans le magasin** (`var/artifacts/strategies/<sha256>/`) ; la forme `artifactFrom: import` vient avec l'import (D2). La même empreinte de code est la même version (`created: false`).
+- `status` a pour capacité de route `strategy:version:create` ; le registre vérifie ensuite le statut demandé : `APPROVED` = `strategy:approve` + geste renforcé (consommé seulement si la transition est permise), `RETIRED` = `strategy:retire`, `VALIDATED` refusé `evidence_missing` tant que la vérification des preuves de 17 §1.3 n'existe pas (lots E), `DRAFT`, `INSPECTED`, `BACKTESTED`, `DEPLOYED` refusés `status_not_by_request` (le service qui produit la preuve les enregistre). Échelle : `DRAFT → INSPECTED → BACKTESTED → VALIDATED → APPROVED → DEPLOYED`, `RETIRED` depuis tout statut, définitif.
+- Une configuration est vérifiée contre le schéma JSON stocké (`jsonschema`, aucun code de stratégie exécuté), complétée par ses défauts, et nommée par `config_sha256` (même empreinte que `platform/sdk/params.config_sha256`). Les règles qui lient plusieurs paramètres (validateur du modèle) sont vérifiées quand un run charge le modèle.
+- Pas encore : `imports`, `source`, `diff`, `inspections`, `license-declaration` (D2, D3).
+
 ### 6.3 Données — `/api/data`
 
 | Méthode | Chemin | Capacité | Requête → réponse |

@@ -110,6 +110,17 @@ ROUTE_CAPABILITIES: dict[str, C] = {
     "POST /api/governance/passphrase": C.GOVERNANCE_PASSPHRASE,
     "GET /api/governance/tokens": C.GOVERNANCE_TOKENS,
     "POST /api/governance/tokens/{grant_id}/revoke": C.GOVERNANCE_TOKENS,
+    # strategies, versions, configurations (lot D1, 15 §6.2)
+    "GET /api/strategies": C.READ_PLATFORM,
+    "GET /api/strategies/{strategy_id}": C.READ_PLATFORM,
+    "GET /api/strategies/{strategy_id}/versions": C.READ_PLATFORM,
+    "POST /api/strategies/{strategy_id}/versions": C.STRATEGY_VERSION_CREATE,
+    "GET /api/strategy-versions/{version_id}": C.READ_PLATFORM,
+    "GET /api/strategy-versions/{version_id}/params-schema": C.READ_PLATFORM,
+    "GET /api/strategy-versions/{version_id}/configs": C.READ_PLATFORM,
+    "POST /api/strategy-versions/{version_id}/configs": C.STRATEGY_VERSION_CREATE,
+    # the route's own capability; APPROVED (strategy:approve + gesture) and RETIRED (strategy:retire) are checked by the registry
+    "POST /api/strategy-versions/{version_id}/status": C.STRATEGY_VERSION_CREATE,
     # the live stream
     "WS /ws": C.READ_FINANCE,
 }
