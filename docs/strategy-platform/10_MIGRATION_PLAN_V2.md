@@ -40,7 +40,7 @@ Il donne lieu à un **commit local** quand ses tests sont verts. Rien n'est pous
 | D2 | D | Import (ZIP, fichiers, Git), licence, dépendances verrouillées, analyse statique | D1 | à faire |
 | D3 | D | Inspecteur (AST, carte des règles, compatibilité) | D2 | à faire |
 | D4 | D | S01 et S02 portées sur `TradingOsStrategy`, test de parité contre `evaluate_setup` | C3 | à faire |
-| E1 | E | Centre de données : import MT5 (ticks et barres) vers le catalogue, manifeste, contrôles qualité | C2 | à faire (demande MT5 ouvert) |
+| E1 | E | Centre de données : import MT5 (ticks et barres) vers le catalogue, manifeste, contrôles qualité | C2 | **en partie fait le 2026-12-04** : synthétique, CSV, Parquet, qualité, catalogue, API (21 E1) ; l'import MT5 attend MetaTrader ouvert |
 | E2 | E | Backtests en service (API, file d'attente, résultats dans `research`), coûts (commission mesurée, swap CFD, glissement, latence) | C2, C4, E1 | à faire |
 | E3 | E | Analytique, explorateur de trades, comparaisons ; test de parité avec le banc ADR 0026, puis retrait du banc | E2, D4 | à faire |
 | F1 | F | Partitions, registre `final_test_access`, protocole d'expérience | C4, E2 | à faire |

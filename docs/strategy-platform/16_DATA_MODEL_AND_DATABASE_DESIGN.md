@@ -280,7 +280,7 @@ Liens vers le noyau, sans clé étrangère (vérifiés par service ou déclenche
 
 | Magasin | Organisation | Manifeste en base | Règles |
 |---|---|---|---|
-| Catalogue `var/catalog/<dataset_id>/` | `ParquetDataCatalog` Nautilus, partitionné par instrument et par jour | `research.dataset` (`content_sha256`, `quality`, `source_detail`, fuseau, nombre de lignes, bornes) | écrit une fois ; jamais modifié ; partitions de recherche = fenêtres de dates sur un même jeu |
+| Catalogue `var/catalog/<dataset_id>/` | Parquet simple (zstd), un fichier par jour UTC, plus `manifest.json` (empreinte, colonnes, lignes) ; **écart du lot E1** : pas de `ParquetDataCatalog` Nautilus, pour garder la frontière de l'ADR 0050 — le moteur convertit à la lecture (E2) | `research.dataset` (`content_sha256`, `quality`, `source_detail`, fuseau, nombre de lignes, bornes) | écrit une fois ; jamais modifié ; partitions de recherche = fenêtres de dates sur un même jeu |
 | Artefacts de stratégie `var/artifacts/strategies/<sha256>/` | copie de l'arbre retenu à l'import (ou du dossier maison au moment de l'enregistrement) | `strategy_version` (`code_sha256`, `dependencies_sha256`, `manifest`, `artifact_path`) | lecture seule ; l'empreinte couvre chemins et contenus (`code_hash`, existant) |
 | Sorties de runs `var/artifacts/runs/<run_id>/` | `orders`, `fills`, `positions`, `equity`, `decisions` en Parquet + `result.json` | `backtest_run.manifest` (dont les empreintes des fichiers) | écrites par le worker après validation ; jamais par l'exécuteur directement dans ce dossier |
 | Rapports `var/artifacts/reports/` | HTML, Markdown, JSON | travail `report.render` | reconstructibles |

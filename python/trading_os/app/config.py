@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     # Hours when heavy jobs (backtests, studies) are not claimed: ``HH:MM-HH:MM`` separated by commas, in the zone below. Empty = never.
     research_quiet_windows: str = ""
     research_quiet_timezone: str = "Europe/Paris"
+    research_catalog_quota_gb: float = Field(default=20.0, gt=0)  # the research catalog's disk quota (lot E1)
 
     # MT5. False = simulated mode (FakeMt5.demo): no terminal; the worker process still runs, against an in-memory one.
     mt5_enabled: bool = True

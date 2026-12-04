@@ -10,9 +10,11 @@ import os
 import socket
 from dataclasses import dataclass
 
-from trading_os.app.config import Settings
+from trading_os.app.config import REPO_ROOT, Settings
+from trading_os.app.data_jobs import DATA_IMPORT, QueuePort, data_import_handler
 from trading_os.infrastructure.database.pool import Database
-from trading_os.runtime.jobs.kinds import SYSTEM_NOOP, default_kinds, noop_handler
+from trading_os.platform.data.service import DataCenter
+from trading_os.runtime.jobs.kinds import SYSTEM_NOOP, JobKinds, noop_handler
 from trading_os.runtime.jobs.queue import JobQueue
 from trading_os.runtime.jobs.quiet_window import DailyQuietWindows
 from trading_os.runtime.jobs.worker import Handler, Worker
@@ -32,15 +34,35 @@ class WorkerProcess:
     worker: Worker
 
 
+def job_kinds() -> JobKinds:
+    """The kinds every process knows: the runtime's own and the platform's (E1: ``data.import``). Assembled here, in the composition
+    root, so that the runtime never imports the platform."""
+    return JobKinds([SYSTEM_NOOP, DATA_IMPORT])
+
+
+def data_center(settings: Settings, db: Database, queue: JobQueue | None) -> DataCenter:
+    """The Data Center of a process: the catalog and the import folder under ``var/``, the quota from the settings."""
+    return DataCenter(
+        db,
+        catalog_root=REPO_ROOT / "var" / "catalog",
+        imports_root=REPO_ROOT / "var" / "imports",
+        quota_bytes=int(settings.research_catalog_quota_gb * 2**30),
+        queue=None if queue is None else QueuePort(queue),
+    )
+
+
 def build_worker(settings: Settings, *, db: Database | None = None, worker_id: str | None = None) -> WorkerProcess:
     parallel = settings.research_max_parallel or default_parallelism()
     if db is None:
         if settings.database_url is None:
             raise ValidationFailed("DATABASE_URL is not configured", code="database_not_configured")
         db = Database(settings.database_url.get_secret_value(), max_size=parallel + 2, role=RESEARCH_ROLE)
-    kinds = default_kinds()
+    kinds = job_kinds()
     queue = JobQueue(db, kinds)
-    handlers: dict[str, Handler] = {SYSTEM_NOOP.name: noop_handler}
+    handlers: dict[str, Handler] = {
+        SYSTEM_NOOP.name: noop_handler,
+        DATA_IMPORT.name: data_import_handler(data_center(settings, db, queue)),
+    }
     worker = Worker(
         queue,
         handlers,

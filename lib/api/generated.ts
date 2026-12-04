@@ -247,6 +247,9 @@ export interface AppliedCap {
   limitPercent: number;
   detail: string;
 }
+export interface ArchiveRequest {
+  reason: string;
+}
 /** Climb to ``target`` — exactly one rung above the current mode, never above the ceiling. */
 export interface ArmRequest {
   target: AutonomyMode;
@@ -468,6 +471,10 @@ export interface ClosedTrade {
   exitPrice: number;
   closedAt: string;
 }
+export interface Closure {
+  closedFrom: string;
+  closedTo: string;
+}
 export type CommandKind = "OPEN" | "MODIFY" | "CLOSE" | "PARTIAL_CLOSE" | "CANCEL";
 export interface CommandMetrics {
   total: number;
@@ -561,11 +568,56 @@ export interface Criterion {
   status: "met" | "not_met" | "not_measured";
   evidence: string;
 }
+export interface CsvSource {
+  /** relative to the import folder (var/imports); never absolute, never going up */
+  path: string;
+  /** the zone of naive timestamps in the file (an IANA name) */
+  timezone?: string;
+  /** canonical name → the file's column, for the ones that differ (time, bid, ask, open, high, low, close, volume) */
+  columns?: Record<string, string>;
+  source?: "csv";
+  /** mt5: the terminal's export, <DATE> and <TIME> columns, 2024.06.03 and 00:00:00.123 */
+  timeFormat?: "iso" | "epoch_s" | "epoch_ms" | "epoch_ns" | "mt5";
+  /** default: tab for mt5, comma otherwise */
+  delimiter?: string | null;
+}
 export interface DatabaseView {
   up: boolean;
   lastError: string | null;
   lastOkAt: string | null;
   lastErrorAt: string | null;
+}
+export interface DatasetImportRequest {
+  name: string;
+  /** a platform symbol: XAUUSD, never a broker's suffixed name */
+  symbol: string;
+  kind: "quotes" | "bars";
+  /** bars only: M1, M5, M15, M30, H1, H4, D1 */
+  timeframe?: string | null;
+  /** inclusive, UTC; required for synthetic data */
+  start?: string | null;
+  /** exclusive, UTC; required for synthetic data */
+  end?: string | null;
+  source: SyntheticSource | CsvSource | ParquetSource;
+}
+export interface DatasetView {
+  datasetId: string;
+  name: string;
+  symbol: string;
+  kind: string;
+  source: string;
+  sourceDetail: Record<string, unknown>;
+  timezone: string;
+  rowCount: number;
+  firstTs: string | null;
+  lastTs: string | null;
+  contentSha256: string;
+  catalogPath: string;
+  quality: Record<string, unknown>;
+  synthetic: boolean;
+  createdAt: string;
+  status: "ACTIVE" | "ARCHIVED";
+  partitions: Partition[];
 }
 export interface DeclaredView {
   accountId: string | null;
@@ -971,6 +1023,29 @@ export interface IdentitySignal {
   pointsTo: string | null;
   observed: boolean;
 }
+export interface ImportAccepted {
+  jobId: string;
+  status: string;
+}
+/** An import as the queue sees it: queued, leased, succeeded (with its result), failed or dead (with its error). */
+export interface ImportJob {
+  jobId: string;
+  status: string;
+  attempts: number;
+  maxAttempts: number;
+  progress: Record<string, unknown>;
+  result: ImportResult | null;
+  error: Record<string, unknown> | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+/** The result of a ``data.import`` job: a dataset (new or already there), or a quality failure and no dataset. */
+export interface ImportResult {
+  datasetId: string | null;
+  created: boolean;
+  verdict: "pass" | "warn" | "fail";
+  report: QualityReport;
+}
 export interface Incident {
   incidentId: string;
   code: string;
@@ -1157,6 +1232,25 @@ export interface OrderBlock {
   detectedAt: string;
 }
 export type OrderKind = "market" | "limit" | "stop";
+export interface ParquetSource {
+  /** relative to the import folder (var/imports); never absolute, never going up */
+  path: string;
+  /** the zone of naive timestamps in the file (an IANA name) */
+  timezone?: string;
+  /** canonical name → the file's column, for the ones that differ (time, bid, ask, open, high, low, close, volume) */
+  columns?: Record<string, string>;
+  source?: "parquet";
+}
+export interface Partition {
+  partition: "TRAIN" | "VALIDATION" | "FINAL_TEST";
+  start: string;
+  end: string;
+}
+export interface PartitionsRequest {
+  train: TimeWindow;
+  validation: TimeWindow;
+  finalTest: TimeWindow;
+}
 export interface PassphraseChangeRequest {
   currentPassphrase: string;
   newPassphrase: string;
@@ -1227,6 +1321,16 @@ export interface PositionLimitsOutput {
   maxOpenPositions: number;
   maxVolumePerOrder: number | null;
 }
+export interface Preview {
+  datasetId: string;
+  kind: string;
+  rows: PreviewRow[];
+  truncated: boolean;
+}
+export interface PreviewRow {
+  ts: string;
+  values: Record<string, number | null>;
+}
 export interface PromotionReport {
   accountId: string | null;
   mode: AutonomyMode;
@@ -1276,6 +1380,24 @@ export interface ProviderLossState {
   detail: string;
 }
 export type ProviderProduct = "EXNESS_STANDARD" | "FTMO_CHALLENGE_1STEP" | "FTMO_CHALLENGE_2STEP" | "FTMO_VERIFICATION" | "FTMO_ACCOUNT_1STEP" | "FTMO_ACCOUNT_2STEP" | "FTMO_INSTANT" | "FTMO_SWING" | "UNKNOWN";
+export interface QualityIssue {
+  check: string;
+  count: number;
+  severity: "warn" | "fail";
+  /** the first few, as UTC times */
+  examples?: string[];
+}
+export interface QualityReport {
+  verdict: "pass" | "warn" | "fail";
+  rows: number;
+  firstTs: string | null;
+  lastTs: string | null;
+  issues: QualityIssue[];
+  /** what the checks counted against */
+  thresholds: Record<string, unknown>;
+  /** what this report cannot say */
+  notChecked: string[];
+}
 export interface QuoteMetrics {
   symbol: string;
   ticks: number;
@@ -1505,6 +1627,11 @@ export interface ScoreComponent {
   score: number;
   maxScore: number;
 }
+export interface SessionCalendarView {
+  name: string;
+  closures: Closure[];
+  notModelled: string[];
+}
 export type Severity = "ok" | "medium" | "high" | "critical";
 export type Side = "buy" | "sell";
 export type SignalKind = "server" | "company" | "terminal_company" | "symbol_suffix" | "leverage" | "trade_mode" | "declared_provider" | "declared_environment" | "declared_product";
@@ -1525,6 +1652,12 @@ export interface SlippageReading {
   filledPrice: number;
   adversePrice: number;
   shareOfRisk: number | null;
+}
+export interface SourceDescription {
+  source: "synthetic" | "csv" | "parquet" | "mt5";
+  available: boolean;
+  detail: string;
+  files?: string[];
 }
 export interface SpreadReading {
   symbol: string;
@@ -1712,6 +1845,18 @@ export interface SymbolSpec {
   freezeLevelPoints: number;
   tradeAllowed: boolean;
 }
+/** A seeded random walk, only while the market is open. Marked synthetic, never evidence. */
+export interface SyntheticSource {
+  source?: "synthetic";
+  seed: number;
+  startPrice?: number;
+  /** standard deviation of a one-second move, in price units */
+  volatility?: number;
+  /** mean time between two quotes */
+  meanIntervalMs?: number;
+  /** mean spread, in price units */
+  spread?: number;
+}
 export interface SystemCenterView {
   observedAt: string;
   coreStatus: string;
@@ -1760,6 +1905,10 @@ export interface TickQueueView {
   queued: number;
   written: number;
   dropped: number;
+}
+export interface TimeWindow {
+  start: string;
+  end: string;
 }
 export type Timeframe = "M1" | "M3" | "M5" | "M15" | "M30" | "H1" | "H4" | "D1" | "W1";
 /** The numbers recorded at one moment of a position: its opening (``entry``) or its closing (``exit``, which carries the same planned levels so one row tells the whole story). The name is historical — what is kept is data, never an image. */
@@ -2162,6 +2311,86 @@ export interface Operations {
     query: Record<string, never>;
     body: undefined;
     response: AutonomyOverview;
+  };
+  data_list_datasets: {
+    method: "GET";
+    path: "/api/data/datasets";
+    pathParams: Record<string, never>;
+    query: { symbol?: string | null; kind?: string | null; source?: string | null; synthetic?: boolean | null; status?: string | null; };
+    body: undefined;
+    response: DatasetView[];
+  };
+  data_import_dataset: {
+    method: "POST";
+    path: "/api/data/datasets/imports";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: DatasetImportRequest;
+    response: ImportAccepted;
+  };
+  data_get_import: {
+    method: "GET";
+    path: "/api/data/datasets/imports/{job_id}";
+    pathParams: { job_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: ImportJob;
+  };
+  data_get_dataset: {
+    method: "GET";
+    path: "/api/data/datasets/{dataset_id}";
+    pathParams: { dataset_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: DatasetView;
+  };
+  data_archive_dataset: {
+    method: "POST";
+    path: "/api/data/datasets/{dataset_id}/archive";
+    pathParams: { dataset_id: string; };
+    query: Record<string, never>;
+    body: ArchiveRequest;
+    response: DatasetView;
+  };
+  data_declare_partitions: {
+    method: "POST";
+    path: "/api/data/datasets/{dataset_id}/partitions";
+    pathParams: { dataset_id: string; };
+    query: Record<string, never>;
+    body: PartitionsRequest;
+    response: DatasetView;
+  };
+  data_preview: {
+    method: "GET";
+    path: "/api/data/datasets/{dataset_id}/preview";
+    pathParams: { dataset_id: string; };
+    query: { from?: string | null; to?: string | null; limit?: number; };
+    body: undefined;
+    response: Preview;
+  };
+  data_get_quality: {
+    method: "GET";
+    path: "/api/data/datasets/{dataset_id}/quality";
+    pathParams: { dataset_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: QualityReport;
+  };
+  data_sessions: {
+    method: "GET";
+    path: "/api/data/sessions";
+    pathParams: Record<string, never>;
+    query: { from?: string | null; to?: string | null; };
+    body: undefined;
+    response: SessionCalendarView;
+  };
+  data_list_sources: {
+    method: "GET";
+    path: "/api/data/sources";
+    pathParams: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    response: SourceDescription[];
   };
   execution_close_all: {
     method: "POST";
@@ -2695,6 +2924,16 @@ export const OPERATIONS: { [K in OperationId]: { method: Operations[K]["method"]
   autonomy_renew: { method: "POST", path: "/api/autonomy/renew" },
   autonomy_state: { method: "GET", path: "/api/autonomy/state" },
   autonomy_why_no_trade: { method: "GET", path: "/api/why-no-trade" },
+  data_archive_dataset: { method: "POST", path: "/api/data/datasets/{dataset_id}/archive" },
+  data_declare_partitions: { method: "POST", path: "/api/data/datasets/{dataset_id}/partitions" },
+  data_get_dataset: { method: "GET", path: "/api/data/datasets/{dataset_id}" },
+  data_get_import: { method: "GET", path: "/api/data/datasets/imports/{job_id}" },
+  data_get_quality: { method: "GET", path: "/api/data/datasets/{dataset_id}/quality" },
+  data_import_dataset: { method: "POST", path: "/api/data/datasets/imports" },
+  data_list_datasets: { method: "GET", path: "/api/data/datasets" },
+  data_list_sources: { method: "GET", path: "/api/data/sources" },
+  data_preview: { method: "GET", path: "/api/data/datasets/{dataset_id}/preview" },
+  data_sessions: { method: "GET", path: "/api/data/sessions" },
   execution_cancel: { method: "POST", path: "/api/execution/commands/{command_id}/cancel" },
   execution_close_all: { method: "POST", path: "/api/execution/close-all" },
   execution_close_all_preview: { method: "GET", path: "/api/execution/close-all/preview" },

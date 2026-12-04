@@ -6,6 +6,15 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-12-04 (**lot E1 : le Data Center, sans MetaTrader**)
+
+- `platform/data/` : connecteurs `synthetic` (marche aléatoire à graine, seulement marché ouvert), `csv` (dont l'export MT5) et `parquet` ; normalisation UTC ; contrôle qualité au fil de l'eau (`fail` ⇒ pas de jeu) ; calendrier New York (rollover 17 h, week-end) ; catalogue Parquet par jour + manifeste et empreinte, fichiers en lecture seule, quota disque (`research_catalog_quota_gb`).
+- Import = travail `data.import` (worker de recherche, rôle `tradingos_research`) ; même contenu = même jeu ; synthétique marqué et refusé comme preuve (`synthetic_data_not_evidence`). Partitions d'une personne, une fois, dans l'ordre ; aperçu jamais dans `FINAL_TEST`.
+- API `/api/data` (10 routes). Écart : pas de `ParquetDataCatalog` Nautilus (frontière ADR 0050), noté en 16 §7 et REUSE_DECISIONS.
+- Reste E1-MT5 (connecteur `mt5`, `/data/instruments`) : MetaTrader fermé.
+
+---
+
 ## 2026-12-04 (**lot D1 : le registre des stratégies**)
 
 - `platform/strategies/` : un dossier de stratégie devient un artefact immuable (`var/artifacts/strategies/<sha256>/`) ; manifeste lu

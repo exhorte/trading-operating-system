@@ -26,6 +26,7 @@ from trading_os.api.errors import document_error_envelope, install_error_handler
 from trading_os.api.routes import (
     accounts,
     autonomy,
+    data,
     execution,
     guardian,
     journal,
@@ -42,10 +43,12 @@ from trading_os.api.websocket.snapshot import build_snapshot
 from trading_os.api.websocket.stream import CockpitStream
 from trading_os.app.config import REPO_ROOT, Settings, get_settings
 from trading_os.app.container import Container, build_container
+from trading_os.app.worker_container import data_center, job_kinds
 from trading_os.governance.service import GovernanceService
 from trading_os.infrastructure.storage.artifacts import ArtifactStore
 from trading_os.platform.strategies.registry import StrategyRegistry
 from trading_os.runtime.engine import Engine
+from trading_os.runtime.jobs.queue import JobQueue
 
 
 def _operation_id(route: APIRoute) -> str:
@@ -97,6 +100,7 @@ def create_app(
     app.state.stream = stream
     app.state.governance = governance
     app.state.strategies = StrategyRegistry(container.db, ArtifactStore(REPO_ROOT / "var" / "artifacts"))
+    app.state.data = data_center(settings, container.db, JobQueue(container.db, job_kinds()))
     install_error_handlers(app)
 
     @app.exception_handler(psycopg.errors.InsufficientPrivilege)
@@ -132,7 +136,7 @@ def create_app(
     for router in (
         system.router, accounts.router, accounts.active_router, autonomy.router, risk.router, execution.router,
         market.router, journal.router, strategy.router, guardian.router, why.router, governance_routes.router,
-        strategies.router,
+        strategies.router, data.router,
     ):  # fmt: skip
         app.include_router(router)
 

@@ -121,6 +121,18 @@ ROUTE_CAPABILITIES: dict[str, C] = {
     "POST /api/strategy-versions/{version_id}/configs": C.STRATEGY_VERSION_CREATE,
     # the route's own capability; APPROVED (strategy:approve + gesture) and RETIRED (strategy:retire) are checked by the registry
     "POST /api/strategy-versions/{version_id}/status": C.STRATEGY_VERSION_CREATE,
+    # the Data Center (lot E1, 15 §6.3)
+    "GET /api/data/sources": C.READ_PLATFORM,
+    "GET /api/data/sessions": C.READ_PLATFORM,
+    "POST /api/data/datasets/imports": C.DATA_IMPORT,
+    "GET /api/data/datasets/imports/{job_id}": C.READ_PLATFORM,
+    "GET /api/data/datasets": C.READ_PLATFORM,
+    "GET /api/data/datasets/{dataset_id}": C.READ_PLATFORM,
+    "GET /api/data/datasets/{dataset_id}/quality": C.READ_PLATFORM,
+    "GET /api/data/datasets/{dataset_id}/preview": C.READ_PLATFORM,
+    "POST /api/data/datasets/{dataset_id}/partitions": C.DATA_PARTITION_DECLARE,
+    # the route's own capability; the Data Center then refuses anyone but a person
+    "POST /api/data/datasets/{dataset_id}/archive": C.DATA_IMPORT,
     # the live stream
     "WS /ws": C.READ_FINANCE,
 }

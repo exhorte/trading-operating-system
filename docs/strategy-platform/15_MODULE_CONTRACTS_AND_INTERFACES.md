@@ -610,6 +610,14 @@ tué : run `failed`, `error.code = timeout`.
 | POST | `/data/datasets/{datasetId}/partitions` | `data:partition:declare` | `{train, validation, finalTest}` → partitions (immuables) |
 | POST | `/data/datasets/{datasetId}/archive` | humain | → `ARCHIVED` (refusé si un run actif l'utilise) |
 
+**État au lot E1 (2026-12-04)** — servies : `sources`, `sessions`, l'import et son suivi (`GET /data/datasets/imports/{jobId}`), la liste, le jeu, `quality`, `preview`, `partitions`, `archive`. Écarts assumés :
+
+- La requête d'import est `{name, symbol, kind, timeframe?, start?, end?, source}` ; `source` est `synthetic` (graine, prix, volatilité, intervalle, écart), `csv` (format de temps `iso`/`epoch_s|ms|ns`/`mt5`, séparateur) ou `parquet`, un chemin relatif au dossier `var/imports/` (lien et jonction refusés, fichier absent refusé avant la file). Le même appel du même appelant est le même travail.
+- L'import est un travail `data.import` exécuté par un worker de recherche sous le rôle `tradingos_research`. Un verdict `fail` est un travail réussi **sans jeu** (`datasetId: null`, rapport joint) ; le même contenu (symbole, nature, empreinte) redonne le jeu existant.
+- Qualité : `fail` = vide, temps à rebours, prix absent ou non positif, cotation croisée, barre incohérente ; `warn` = doublon de temps, trou hors fermeture, donnée marché fermé, pic d'écart (k × médiane du bloc). Les jours fériés ne sont pas modélisés (`notChecked`).
+- Partitions : `data:partition:declare` (jamais un agent), une seule fois, dans l'ordre du temps ; l'aperçu ne montre jamais `FINAL_TEST` (`final_test_locked`). Archiver : la route porte `data:import`, le service exige une personne (`human_only`) et refuse un jeu en cours d'usage.
+- Pas encore : la source `mt5` et `/data/instruments` (E1-MT5, MetaTrader ouvert).
+
 ### 6.4 Recherche — `/api/research`
 
 | Méthode | Chemin | Capacité | Requête → réponse |
