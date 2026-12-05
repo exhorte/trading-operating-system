@@ -64,7 +64,7 @@ export function SystemCenterScreen() {
       >
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
           <Fact label="Cœur" value={data.coreStatus} />
-          <Fact label="Mode du système" value={data.executionMode} />
+          <Fact label="État du compte" value={data.executionMode} />
           <Fact label="Agents connectés" value={String(data.agentsConnected)} />
           <Fact label="Workers MT5 vivants" value={String(data.mt5WorkersAlive)} />
         </dl>

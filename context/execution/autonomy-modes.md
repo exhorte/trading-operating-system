@@ -1,5 +1,11 @@
 # Modes d'autonomie, démarrage, arrêt et fermeture globale
 
+> **Remplacé pour l'échelle par l'ADR 0044 (lot K1-a, 2026-12-05).** Le compte n'a plus que deux états, `AUTONOMOUS` et `HALTED` :
+> plus d'échelle, de bail, de plafond, d'autorisation automatique ni de promotion ; les entrées attendent les seize contrôles verts. Le
+> code vit dans `python/trading_os/domain/account_state/` et `services/account_state.py` ; la conduite à tenir est dans
+> `context/infrastructure/runbook.md` (« Démarrer, arrêter et reprendre depuis le cockpit »). Ce qui suit sur l'échelle est gardé comme
+> histoire ; la fermeture globale (§ sur « FERMER TOUTES LES POSITIONS ») et les sorties sous arrêt restent valables.
+
 Statut : accepté le 2026-11-02 (ADR 0034). Complète `safety.md` (barrières), `protocol.md` (fil et refus), ADR 0014 et 0015 (armement, autonomie). Le code : `python/trading_os/domain/autonomy/` (échelle, préparation, correspondance du plan), `services/startup.py`, `services/close_all.py`.
 
 ## 1. L'échelle du dépôt et celle du plan (§18)

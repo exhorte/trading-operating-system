@@ -3,9 +3,9 @@
  *
  * Only numbers the trader sets are here — the limits of the Risk Engine (ADR 0015: *every value is set by the user, account by
  * account, none is « unlimited »*), the news window, the position limits and the cost the strategy tolerates. What this form
- * deliberately cannot reach is carried over untouched into whatever it saves: the autonomy ceiling of the account
- * (`executionProfile.maxMode`: raising it is a separate, explicit act), the trading windows, the symbols, and the FTMO challenge
- * with its objectives (a new challenge is a new account).
+ * deliberately cannot reach is carried over untouched into whatever it saves: the trading windows, the symbols, the FTMO challenge
+ * with its objectives (a new challenge is a new account), and `executionProfile.maxMode` — the ceiling of the retired ladder, read
+ * without effect since ADR 0044, kept only so the versions already written still read.
  *
  * The bounds are the core's own (`RiskProfile` and friends); the core re-checks all of them and has the last word — this only
  * saves a round trip for a typo.
@@ -396,7 +396,7 @@ export function isUnchanged(base: AccountRules, draft: Draft): boolean {
   });
 }
 
-/** The same rules once the user has written them: `configured` is what the autonomy precondition reads. */
+/** The same rules once the user has written them: `configured` is what the readiness check « limites du compte configurées » reads. */
 export function withConfigured(rules: AccountRules, configured: boolean): AccountRules {
   return { ...rules, riskProfile: { ...rules.riskProfile, configured } };
 }
@@ -415,8 +415,8 @@ export function formatField(field: FieldSpec, value: number | null): string {
 
 /**
  * What changing from one set of rules to another amounts to, one line per difference — for the history of an account and for a
- * change waiting for the next trading day. Includes what the form cannot edit (the autonomy ceiling, the « written by you »
- * flag, the challenge): if anything moved them, the history must say so.
+ * change waiting for the next trading day. Includes what the form cannot edit (the « written by you » flag, the challenge): if
+ * anything moved them, the history must say so. The retired ceiling (`maxMode`) is not described: it has no effect any more.
  */
 export function describeChange(from: AccountRules, to: AccountRules): string[] {
   const lines: string[] = [];
@@ -426,9 +426,6 @@ export function describeChange(from: AccountRules, to: AccountRules): string[] {
     if (before !== after) {
       lines.push(`${field.label} : ${formatField(field, before)} → ${formatField(field, after)}`);
     }
-  }
-  if (from.executionProfile.maxMode !== to.executionProfile.maxMode) {
-    lines.push(`Plafond d'autonomie : ${from.executionProfile.maxMode} → ${to.executionProfile.maxMode}`);
   }
   if (from.riskProfile.configured !== to.riskProfile.configured) {
     lines.push(`Limites écrites par toi : ${from.riskProfile.configured ? "oui" : "non"} → ${to.riskProfile.configured ? "oui" : "non"}`);

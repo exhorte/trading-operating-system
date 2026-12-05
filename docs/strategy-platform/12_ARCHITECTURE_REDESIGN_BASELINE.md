@@ -84,7 +84,7 @@ non validé en exploitation · **PI** partiel · **NI** non implémenté · **DO
 | Schéma `research` | aucun code ne le lit ni ne l'écrit ; pas de `ALTER DEFAULT PRIVILEGES` (les tables suivantes auront besoin de droits explicites) ; statuts de déploiement limités à `created/running/suspended/stopped/failed` | D1, E2, G3 |
 | Banc de validation (ADR 0026) | jamais lancé sur de vraies bougies ; n'utilise pas le Risk Engine | remplacé (E3) |
 | Serveur MCP | lit la base directement (E8) | F3 |
-| Autonomie | depuis K1-a (2026-12-05) : `AUTONOMOUS`/`HALTED` (`domain/account_state/`), plus d'échelle ; une commande porte l'état en texte | K1-b : passe complète sur le cockpit ; J1 : retrait des alias `410` |
+| Autonomie | depuis K1-a (2026-12-05) : `AUTONOMOUS`/`HALTED` (`domain/account_state/`), plus d'échelle ; une commande porte l'état en texte | K1-b fait (cockpit, runbook) ; J1 : retrait des alias et des `410` |
 
 ---
 

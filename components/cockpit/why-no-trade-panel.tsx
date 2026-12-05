@@ -20,7 +20,7 @@ const REFRESH_ON = [
  * answer and adds no rule and no button: a reason is not something to get around, it is something to read (the process is the product).
  */
 export function WhyNoTradePanel() {
-  const { data, error } = useApi("autonomy_why_no_trade", {}, { refreshOn: REFRESH_ON, pollMs: 15_000 });
+  const { data, error } = useApi("account_state_why_no_trade", {}, { refreshOn: REFRESH_ON, pollMs: 15_000 });
   const untrusted = useIsDataUntrusted();
 
   if (!data) {

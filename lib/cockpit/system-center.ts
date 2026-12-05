@@ -4,7 +4,7 @@
  * no status is invented here, a value the core did not give is shown as unknown — never as green.
  *
  * Two lines stay apart on every card: whether the agent is *technically ready*, and whether an order could be placed
- * (« Execution Authorization »). A terminal can be READY with the authorization BLOCKED — SYSTEM MODE = OFF.
+ * (« Execution Authorization »). A terminal can be READY with the authorization BLOCKED — the account HALTED.
  */
 
 import type { ConditionView, Mt5TerminalView, SystemCenterView } from "@/lib/api/generated";
@@ -59,9 +59,9 @@ export function stateLabel(state: string | null | undefined): string {
   return state ? (STATE_LABELS[state] ?? state) : "Aucun état journalisé";
 }
 
-/** What the screen says it is: a reading. It never offers to arm, confirm or start anything. */
+/** What the screen says it is: a reading. It never offers to resume, confirm or start anything. */
 export const READ_ONLY_NOTE =
-  "Lecture seule : cet écran montre ce que le cœur et le lanceur ont observé. Il ne ferme rien, ne déploie rien, ne lance rien et ne relève aucun mode.";
+  "Lecture seule : cet écran montre ce que le cœur et le lanceur ont observé. Il ne ferme rien, ne déploie rien, ne lance rien et ne reprend aucun compte arrêté.";
 
 /** The commands of the actions that change a file or a process. They are shown to be copied, never run from here (ADR 0039 § 8). */
 export function commandsFor(terminal: Mt5TerminalView): { label: string; command: string }[] {
@@ -107,5 +107,5 @@ export function summaryLine(center: SystemCenterView): string {
   }
   const ready = center.terminals.filter((item) => item.readiness.verdict === "READY").length;
   const blocked = center.terminals.filter((item) => item.readiness.verdict === "BLOCKED").length;
-  return `${total} terminal(aux) enregistré(s) : ${ready} prêt(s) techniquement, ${blocked} bloqué(s). Mode du système : ${center.executionMode}.`;
+  return `${total} terminal(aux) enregistré(s) : ${ready} prêt(s) techniquement, ${blocked} bloqué(s). État du compte : ${center.executionMode}.`;
 }

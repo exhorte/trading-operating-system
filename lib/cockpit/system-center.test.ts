@@ -51,7 +51,7 @@ const terminal = (changes: Partial<Mt5TerminalView["readiness"]> = {}): Mt5Termi
     },
   }) as unknown as Mt5TerminalView;
 
-const center = (terminals: Mt5TerminalView[], mode = "OFF"): SystemCenterView =>
+const center = (terminals: Mt5TerminalView[], mode = "AUTONOMOUS"): SystemCenterView =>
   ({
     observedAt: "2026-11-12T12:00:00Z",
     coreStatus: "ok",
@@ -136,12 +136,12 @@ describe("words", () => {
     expect(heartbeatLine(12.4)).toBe("il y a 12 s");
   });
 
-  it("summarises the terminals and the mode — and says when there is none", () => {
+  it("summarises the terminals and the account state — and says when there is none", () => {
     expect(summaryLine(center([]))).toContain("Aucun terminal enregistré");
-    const line = summaryLine(center([terminal(), terminal({ verdict: "BLOCKED" })], "OBSERVE"));
+    const line = summaryLine(center([terminal(), terminal({ verdict: "BLOCKED" })], "HALTED"));
     expect(line).toContain("2 terminal(aux)");
     expect(line).toContain("1 prêt(s)");
     expect(line).toContain("1 bloqué(s)");
-    expect(line).toContain("OBSERVE");
+    expect(line).toContain("HALTED");
   });
 });

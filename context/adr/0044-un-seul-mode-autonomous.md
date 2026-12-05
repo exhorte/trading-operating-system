@@ -2,7 +2,7 @@
 
 > **Complété le 2026-11-26 par l'ADR 0049** : `AUTONOMOUS`/`HALTED` reste l'état du compte ; l'environnement et l'autorisation de chaque déploiement sont une dimension à part.
 
-Date : 2026-11-22. Statut : **accepté — construit en partie (lot K1-a, 2026-12-05)** — décidé par Exhorte : « le but de la plateforme étant d'être autonome, le plafond est et doit toujours être AUTONOMOUS ; le système doit tourner tout seul en fonction de la stratégie », puis « supprimer toutes les autres règles … ne garder que la règle AUTONOMOUS comme règle générale et unique », précisé par son choix : **« Supprimer les autres modes »** (retirer `OFF`, `OBSERVE`, `CONFIRM` et `ARMED` du code ; le système est soit `AUTONOMOUS`, soit arrêté d'urgence ; **les limites de risque restent**). Amende les ADR 0014, 0034, 0041 et 0043 ; s'appuie sur l'ADR 0042.
+Date : 2026-11-22. Statut : **accepté — construit (lots K1-a et K1-b, 2026-12-05) ; alias retirés au lot J1** — décidé par Exhorte : « le but de la plateforme étant d'être autonome, le plafond est et doit toujours être AUTONOMOUS ; le système doit tourner tout seul en fonction de la stratégie », puis « supprimer toutes les autres règles … ne garder que la règle AUTONOMOUS comme règle générale et unique », précisé par son choix : **« Supprimer les autres modes »** (retirer `OFF`, `OBSERVE`, `CONFIRM` et `ARMED` du code ; le système est soit `AUTONOMOUS`, soit arrêté d'urgence ; **les limites de risque restent**). Amende les ADR 0014, 0034, 0041 et 0043 ; s'appuie sur l'ADR 0042.
 
 ## Constat
 
@@ -57,3 +57,8 @@ Date : 2026-11-22. Statut : **accepté — construit en partie (lot K1-a, 2026-1
   - Cockpit : l'état affiché est `AUTONOMOUS`/`HALTED` ; l'écran Démarrage n'a plus ni sélecteur d'échelon ni carte d'autorisation
     (démarrer, arrêter, reprendre par geste). **Reste à K1-b** : une passe complète sur le cockpit (libellés, journal, aide), le runbook,
     et à J1 le retrait des alias et des réglages lus sans effet.
+- 2026-12-05 — **K1-b construit** : passe complète du cockpit (règles du compte : le plafond n'est plus décrit ni présenté, le
+  contrôle « limites configurées » bloque les entrées ; centre système « État du compte » ; journal « Route / état » ; « Pourquoi pas de
+  trade ? » lit `account_state_why_no_trade`) ; runbook (`context/infrastructure/runbook.md`, « Démarrer, arrêter et reprendre ») ;
+  `context/execution/autonomy-modes.md` porte un bandeau de remplacement. Restent hors ADR : le mode compilé de l'agent MQL5 (§5), et à
+  J1 le retrait des alias `/api/autonomy/halt|state`, des réponses `410` et des réglages lus sans effet.

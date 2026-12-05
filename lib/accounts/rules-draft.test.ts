@@ -75,9 +75,9 @@ describe("draftOf / applyDraft", () => {
     );
   });
 
-  it("never carries a raised autonomy ceiling in from the form", () => {
-    const raised = { ...rules, executionProfile: { ...rules.executionProfile, maxMode: "ARMED" as const } };
-    expect(applyDraft(raised, draftOf(raised)).rules?.executionProfile.maxMode).toBe("ARMED"); // as it was, no more, no less
+  it("carries the retired ceiling over untouched and never edits it (ADR 0044: read without effect)", () => {
+    const older = { ...rules, executionProfile: { ...rules.executionProfile, maxMode: "ARMED" } };
+    expect(applyDraft(older, draftOf(older)).rules?.executionProfile.maxMode).toBe("ARMED"); // as it was, no more, no less
     expect(FIELDS.map((f) => f.id)).not.toContain("maxMode");
   });
 
@@ -154,8 +154,8 @@ describe("describeChange", () => {
   });
 
   it("shows what the form cannot edit when something else moved it", () => {
-    const raised = { ...rules, executionProfile: { ...rules.executionProfile, maxMode: "ARMED" as const } };
-    expect(describeChange(rules, raised)).toEqual(["Plafond d'autonomie : OBSERVE → ARMED"]);
+    const older = { ...rules, executionProfile: { ...rules.executionProfile, maxMode: "ARMED" } };
+    expect(describeChange(rules, older)).toEqual([]); // the retired ceiling has no effect: nothing to tell
     expect(describeChange(rules, withConfigured(rules, !rules.riskProfile.configured))).toEqual([
       "Limites écrites par toi : oui → non",
     ]);

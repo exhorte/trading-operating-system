@@ -156,7 +156,7 @@ describe("texts", () => {
   it("explains the reject codes it knows and falls back on the core's own words", () => {
     expect(reasonText("TARGET_NOT_OURS")).toContain("numéro magique");
     expect(reasonText("AGENT_OBSERVE")).toContain("compilé en OBSERVE");
-    expect(reasonText("MODE_NOT_PERMITTING")).toContain("n'envoie aucun ordre");
+    expect(reasonText("MODE_NOT_PERMITTING")).toContain("HALTED");
     expect(reasonText("SOMETHING_NEW", "the broker said no")).toBe("SOMETHING_NEW — the broker said no");
   });
 

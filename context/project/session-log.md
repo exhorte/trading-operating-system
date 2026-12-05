@@ -6,6 +6,15 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-12-05 (**lot K1-b : le cockpit et le runbook sans échelle**)
+
+- Branche poussée (`9db0f71..1df0bc3`, K1-a en ligne).
+- Cockpit : règles du compte (le plafond n'est plus décrit ; il est reporté tel quel, sans effet), centre système et journal en « état », « Pourquoi pas de trade ? » sous l'opération `account_state_why_no_trade`, commentaires et aides relus.
+- Runbook : « Démarrer, arrêter et reprendre » réécrit (deux états, démo `AUTONOMOUS`, réel `HALTED` jusqu'à reprise, routes `410`, réglages lus sans effet) ; `autonomy-modes.md` marqué remplacé pour l'échelle.
+- Trouvé : le commit K1-a poussé avait un test vitest rouge (un message changé après le dernier `vitest run`) ; corrigé ici.
+
+---
+
 ## 2026-12-05 (**lot K1-a : un seul mode, AUTONOMOUS ou HALTED**)
 
 - Décisions d'Exhorte avant de construire : démo `AUTONOMOUS` au démarrage, compte réel `HALTED` tant qu'une personne ne l'a pas repris dans le processus (phrase secrète) ; un seul état par processus (celui du compte actif) ; deux lots, K1-a (cœur) puis K1-b (cockpit).

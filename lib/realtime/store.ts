@@ -3,7 +3,7 @@
  *
  * The core is the only place a trading fact is decided (risk, lockouts, the state of a command, the session…). This store keeps
  * the last answer — the `system.snapshot` frame, then the events that move it — and offers it to the screens as a read model
- * of the **active account**. It never derives a rule: "locked" is the lockout the core reports, "armed" is its verdict, an
+ * of the **active account**. It never derives a rule: "locked" is the lockout the core reports, "armed" is its risk verdict, an
  * order's state is the state it holds. What it does decide is only how to *show* things (which link is up, whether to
  * distrust what is on screen).
  *

@@ -122,7 +122,7 @@ function CommandStep({ file }: { file: TradeFile }) {
           <Facts
             rows={[
               ["Commande", command.request.commandId],
-              ["Route / mode", `${command.route} · ${command.mode}`],
+              ["Route / état", `${command.route} · ${command.mode}`],
               ["Créée le", formatDateTime(command.createdAt)],
               ["Exécution", command.averagePrice === null ? "—" : `${command.filledVolume ?? "?"} lot @ ${formatQuote(command.averagePrice)}`],
             ]}

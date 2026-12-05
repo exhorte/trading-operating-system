@@ -2,7 +2,8 @@
 
 ``BLOCKED`` if any is red (the situation forbids it, with the exact codes), ``VALIDATING`` if none is red and any is pending (not yet known: a heartbeat not yet
 fresh, a reconciliation not yet done since this attachment), ``READY`` if all are green. It is **technical**. Whether an order may be placed is another line,
-``Execution Authorization``, with its own reasons — a terminal can be ``READY`` while the authorization is ``BLOCKED — SYSTEM_MODE_OFF``.
+``Execution Authorization``, with its own reasons — a terminal can be ``READY`` while the authorization is ``BLOCKED — HALTED`` (ADR 0044; ``SYSTEM_MODE_OFF`` and
+``SYSTEM_MODE_OBSERVE`` only come from a core older than the lot K1).
 
 It decides nothing: it raises no mode, writes nothing, sends nothing. It is a precondition reading and only ever tightens: a preparation that used to pass
 without a declaration now asks for one (C6, option b). It lives in ``shared`` so that the core (which has the facts) serves the verdict and the launcher

@@ -41,7 +41,7 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 /**
  * « FERMER TOUTES LES POSITIONS » (ADR 0034) — the one button that closes what is open on the selected account, through the path
- * that already exists (cockpit → core → execution engine → agent → MT5), in every mode including HALTED.
+ * that already exists (cockpit → core → execution engine → agent → MT5), in both states, HALTED included.
  *
  * Opening the dialog sends **nothing**: it reads the account fresh and shows what would be closed. Only the second, explicit button
  * sends, with a batch id the core gave in the preview (a double click cannot close twice). The result is never called a success on the

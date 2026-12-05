@@ -64,7 +64,7 @@ export function account(overrides: Partial<Account> = {}): Account {
       profitTargetPercent: null,
     },
     executionProfile: {
-      maxMode: "OBSERVE",
+      maxMode: null,
       limits: {
         maxSlippagePoints: 10,
         commandTtlSeconds: 60,

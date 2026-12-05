@@ -83,7 +83,7 @@ function Preview({
  *
  * Saving appends a version to the account's ledger. The core decides *at that instant* whether it applies at once or at the
  * next trading day (the anti-tilt guard: a limit never loosens mid-session — ADR 0007) and says so in the answer, which this
- * form reports as it came. What this form cannot reach — the autonomy ceiling, the trading windows, the challenge — is carried
+ * form reports as it came. What this form cannot reach — the trading windows, the challenge, the retired ceiling — is carried
  * over untouched.
  *
  * The draft starts from the target — the change waiting for tomorrow if there is one, otherwise what is in effect — so saving
@@ -257,8 +257,8 @@ export function RulesForm({
           <span>
             <span className="text-foreground">Ces limites sont les miennes.</span>{" "}
             <span className="text-muted-foreground">
-              Tant que tu ne l&apos;as pas coché, le cœur les tient pour des valeurs par défaut, et l&apos;autonomie refuse de
-              démarrer (contrôle « limites du compte configurées »).
+              Tant que tu ne l&apos;as pas coché, le cœur les tient pour des valeurs par défaut, et aucune entrée ne
+              part (contrôle « limites du compte configurées »).
             </span>
           </span>
         </label>

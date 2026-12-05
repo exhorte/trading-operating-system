@@ -11,7 +11,7 @@ import { SplitLayout } from "@/components/ui/split-layout";
 /**
  * Command Center — « où en est le système, là, maintenant ».
  *
- * The mode and the pilot with the two gestures (start, close everything), why no trade was taken, the figures that qualify it (dark panel),
+ * The account's state (AUTONOMOUS or HALTED) and the pilot with the two gestures (start, close everything), why no trade was taken, the figures that qualify it (dark panel),
  * and what is open. ADR 0043 (2026-11-14) removed the session verdict (it repeated the readiness) and the link to /positions (deleted: this
  * table is the same one).
  */

@@ -2855,7 +2855,7 @@ export interface Operations {
     body: undefined;
     response: SystemStatus;
   };
-  autonomy_why_no_trade: {
+  account_state_why_no_trade: {
     method: "GET";
     path: "/api/why-no-trade";
     pathParams: Record<string, never>;
@@ -2870,6 +2870,7 @@ export const OPERATIONS: { [K in OperationId]: { method: Operations[K]["method"]
   account_state_halt: { method: "POST", path: "/api/accounts/{account_id}/halt" },
   account_state_resume: { method: "POST", path: "/api/accounts/{account_id}/resume" },
   account_state_state: { method: "GET", path: "/api/accounts/{account_id}/state" },
+  account_state_why_no_trade: { method: "GET", path: "/api/why-no-trade" },
   accounts_archive: { method: "DELETE", path: "/api/accounts/{account_id}" },
   accounts_cancel_rules: { method: "POST", path: "/api/accounts/{account_id}/rules/{version_id}/cancel" },
   accounts_connect: { method: "POST", path: "/api/accounts/{account_id}/connect" },
@@ -2901,7 +2902,6 @@ export const OPERATIONS: { [K in OperationId]: { method: Operations[K]["method"]
   autonomy_promotion: { method: "GET", path: "/api/autonomy/promotion" },
   autonomy_renew: { method: "POST", path: "/api/autonomy/renew" },
   autonomy_state: { method: "GET", path: "/api/autonomy/state" },
-  autonomy_why_no_trade: { method: "GET", path: "/api/why-no-trade" },
   data_archive_dataset: { method: "POST", path: "/api/data/datasets/{dataset_id}/archive" },
   data_declare_partitions: { method: "POST", path: "/api/data/datasets/{dataset_id}/partitions" },
   data_get_dataset: { method: "GET", path: "/api/data/datasets/{dataset_id}" },
