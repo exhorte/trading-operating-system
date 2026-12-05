@@ -302,7 +302,7 @@ async def test_the_socket_end_to_end_guarded_snapshot_first_then_the_cores_event
                 assert account is not None and payload["activeAccountId"] == account.id
                 state = payload["accountStates"][account.id]
                 assert state["snapshot"]["balance"] == 10000 and state["agent"]["agentId"] == "mt5-execution-agent-7001"
-                assert payload["autonomy"]["state"]["mode"] == "OBSERVE" and payload["health"]["status"] == "ok"
+                assert payload["accountState"]["state"] == "AUTONOMOUS" and payload["health"]["status"] == "ok"
                 assert (await api.get("/api/system/health")).json()["websocket"]["clients"] == 1
 
                 await api.core.c.events.publish(connected(account.id))  # something happens in the core …

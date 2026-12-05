@@ -278,7 +278,7 @@ function Review({
           value={<StatusPill tone={real ? "loss" : "info"}>{real ? "Réel" : account.environment === "DEMO" ? "Démo" : "Simulé"}</StatusPill>}
         />
         <Fact label="Serveur" value={account.server} />
-        <Fact label="Mode" value={account.planMode} />
+        <Fact label="État" value={account.state} />
         <Fact label="Balance" value={account.balance === null ? "—" : `${account.balance.toFixed(2)} ${account.currency}`} />
         <Fact label="Equity" value={account.equity === null ? "—" : `${account.equity.toFixed(2)} ${account.currency}`} />
       </dl>

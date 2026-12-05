@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import SecretStr
 
-from trading_os.app.config import Settings, TradingMode
+from trading_os.app.config import Settings
 from trading_os.shared.errors import Conflict, NotFound, TradingOsError
 from trading_os.shared.events import EVENT_REGISTRY, Event, EventDispatcher
 from trading_os.shared.ids import new_command_id, new_id
@@ -142,7 +142,7 @@ class TestEvents:
 class TestSettings:
     def test_safe_defaults(self) -> None:
         s = Settings(_env_file=None)
-        assert s.trading_mode is TradingMode.OBSERVE  # nothing is ever sent by default
+        assert s.trading_mode is None and s.ignored_settings() == []  # ADR 0044: no ceiling
         assert s.api_host == "127.0.0.1" and s.ea_link_host == "127.0.0.1"
         assert s.credential_store == "none"  # ADR 0013: nothing stored unless the user opts in
         assert s.database_url is None  # no password in the code
@@ -160,7 +160,8 @@ class TestSettings:
         monkeypatch.setenv("TRADING_MODE", "CONFIRM")
         s = Settings(_env_file=None)
         assert s.trading_os_cockpit_token is not None and s.trading_os_cockpit_token.get_secret_value() == "cockpit-tok"
-        assert s.trading_mode is TradingMode.CONFIRM
+        assert s.trading_mode == "CONFIRM"  # read without effect (ADR 0044), and said so
+        assert [line.split(" ")[0] for line in s.ignored_settings()] == ["TRADING_MODE=CONFIRM"]
 
     def test_origins_are_split_and_trimmed(self) -> None:
         s = Settings(_env_file=None, allowed_origins=" http://a:1 , http://b:2 ,")

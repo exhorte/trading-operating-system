@@ -39,8 +39,9 @@ async def test_the_health_is_open_minimal_and_never_names_a_secret_or_an_account
     workers = body["mt5Workers"]
     assert set(workers) == {"spawned", "ended", "alive"}
     assert workers["alive"] == workers["spawned"] - workers["ended"] >= 0
-    # one fact about the pilot (ADR 0043), nothing else: whether it is at work. This core has no target, so it is not.
-    assert body["autopilot"] == {"active": False}
+    # one fact about the pilot (ADR 0043), nothing else: whether it is at work. Since ADR 0044 it always attaches and holds.
+    assert body["autopilot"] == {"active": True}
+    assert body["ignoredSettings"] == []  # no TRADING_MODE / AUTOPILOT_TARGET in the test environment
 
 
 async def test_the_health_says_whether_the_pilot_is_at_work_because_a_pilot_at_work_attaches_the_account(
@@ -82,8 +83,8 @@ async def test_the_status_is_the_cockpits_overview_in_camel_case(api: Api) -> No
     assert account is not None
     assert body["activeAccountId"] == account.id and [a["id"] for a in body["accounts"]] == [account.id]
     assert body["accounts"][0]["status"] == "CONNECTED" and "password" not in response.text.lower()
-    assert body["autonomy"]["state"]["mode"] == "OBSERVE" and body["autonomy"]["ceiling"] == "AUTONOMOUS"
-    assert body["autonomy"]["effectiveMode"] == "OBSERVE"
+    assert body["accountState"]["state"] == "AUTONOMOUS" and body["accountState"]["status"]["state"] == "AUTONOMOUS"
+    assert "autonomy" not in body
     assert [a["agentId"] for a in body["agents"]] == ["mt5-execution-agent-7001"]
     assert body["health"]["status"] == "ok" and body["serverTime"].endswith("Z")
 

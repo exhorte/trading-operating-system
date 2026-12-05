@@ -12,7 +12,6 @@ from typing import Literal
 
 from pydantic import Field
 
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.market.sessions import ACCOUNT_TRADING_WINDOWS, TradingWindow
 from trading_os.domain.primitives import DomainModel
 from trading_os.domain.risk.policy import RiskProfile
@@ -79,8 +78,8 @@ class ExecutionLimits(DomainModel):
 
 
 class ExecutionProfile(DomainModel):
-    # Highest mode this account may ever reach. OBSERVE until the user raises it — a deliberate, per-account gesture.
-    max_mode: AutonomyMode = AutonomyMode.OBSERVE
+    # The ceiling of the retired ladder (ADR 0044): read without effect, kept so the versions already written still read. Lot J1 removes it.
+    max_mode: str | None = None
     limits: ExecutionLimits = ExecutionLimits()
 
 

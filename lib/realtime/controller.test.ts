@@ -3,7 +3,7 @@ import type { CockpitEvent } from "@/lib/api/generated";
 import type { SocketState } from "@/lib/websocket/cockpit-socket";
 import { CockpitController, SETTLE_MS, type SocketPort } from "./controller";
 import { CockpitStore } from "./store";
-import { autonomy, command, frame, snapshotFrame } from "./test-fixtures";
+import { accountState, command, frame, snapshotFrame } from "./test-fixtures";
 
 const ID = "exness-1000001";
 
@@ -78,7 +78,7 @@ describe("the stream", () => {
     const { ports, controller, call } = rig();
     controller.start();
     ports[0].onFrame(snapshotFrame());
-    ports[0].onFrame(frame("autonomy.halted", { reason: "x" }));
+    ports[0].onFrame(frame("account.state_changed", { previous: "AUTONOMOUS", current: "HALTED", reason: "x" }));
     controller.stop();
     expect(ports[0].stopped).toBe(1);
     await vi.advanceTimersByTimeAsync(SETTLE_MS * 4);
@@ -114,15 +114,15 @@ describe("the follow-up reads", () => {
     expect(store.getSnapshot().commands.map((c) => [c.request.commandId, c.state])).toEqual([["c9", "EXECUTED"]]);
   });
 
-  it("re-reads the autonomy overview when the mode moves", async () => {
+  it("re-reads the account state of the active account when it moves", async () => {
     const { store, ports, controller, call } = rig();
-    call.mockResolvedValue(autonomy({ effectiveMode: "HALTED" }));
+    call.mockResolvedValue(accountState({ state: "HALTED" }));
     controller.start();
     ports[0].onFrame(snapshotFrame());
-    ports[0].onFrame(frame("autonomy.halted", { reason: "x" }));
+    ports[0].onFrame(frame("account.state_changed", { previous: "AUTONOMOUS", current: "HALTED", reason: "x" }));
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(call).toHaveBeenCalledWith("autonomy_state");
-    expect(store.getSnapshot().autonomy?.effectiveMode).toBe("HALTED");
+    expect(call).toHaveBeenCalledWith("account_state_state", { path: { account_id: ID } });
+    expect(store.getSnapshot().accountState?.state).toBe("HALTED");
   });
 
   it("does not let a failed read break the stream: it is logged, and the next event or snapshot corrects it", async () => {
@@ -130,12 +130,12 @@ describe("the follow-up reads", () => {
     call.mockRejectedValue(new Error("core down"));
     controller.start();
     ports[0].onFrame(snapshotFrame());
-    ports[0].onFrame(frame("autonomy.halted", { reason: "x" }));
+    ports[0].onFrame(frame("account.state_changed", { previous: "AUTONOMOUS", current: "HALTED", reason: "x" }));
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(store.getSnapshot().activeAccountId).toBe(ID);
     // and the same read can be asked for again
-    ports[0].onFrame(frame("autonomy.halted", { reason: "y" }));
+    ports[0].onFrame(frame("account.state_changed", { previous: "AUTONOMOUS", current: "HALTED", reason: "y" }));
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(call).toHaveBeenCalledTimes(2);
   });

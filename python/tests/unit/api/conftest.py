@@ -1,5 +1,5 @@
 """Fixtures of the API tests: a harness over a fresh database, and the application over a ready core (one connected account, one
-execution agent, the autonomy ladder at OBSERVE). A test that needs another rung opens its own with ``open_api``."""
+execution agent, AUTONOMOUS — ADR 0044). A test that needs a halted core opens its own with ``open_api(h, halted=True)``."""
 
 from __future__ import annotations
 

@@ -20,17 +20,14 @@ measured by the scheduler; the supervisor judges the core from those measures.
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 
 from trading_os.app.container import Container
-from trading_os.domain.autonomy.state import AUTOMATIC_MODES, AutonomyMode
 from trading_os.domain.events import AccountDisconnected
 from trading_os.infrastructure.database.migrate import assert_schema_current
 from trading_os.runtime.scheduler import Job
 from trading_os.services.news import REFRESH_INTERVAL
-from trading_os.shared.errors import TradingOsError
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +63,7 @@ class Engine:
         c.events.subscribe(AccountDisconnected, self._forget_account)
 
         await c.accounts.start(initial_active=c.settings.active_account_id)
-        await c.autonomy.start()
+        await c.account_state.start()
         await c.supervisor.start()
         await c.news.start()
         recovered = await c.execution.recover()
@@ -84,7 +81,7 @@ class Engine:
         self._register_jobs()
         await self._c.scheduler.start()
         self.running = True
-        logger.info("core started (ceiling %s)", self._c.settings.trading_mode.value)
+        logger.info("core started (account %s)", self._c.account_state.state.value)
 
     # ------------------------------------------------------------------------------------------ stop
     async def stop(self) -> None:
@@ -94,9 +91,6 @@ class Engine:
         self.running = False
         self._prepared = False
         await c.scheduler.stop()
-        if c.autonomy.mode in AUTOMATIC_MODES:
-            with contextlib.suppress(TradingOsError):
-                await c.autonomy.disarm(AutonomyMode.OBSERVE, reason="the core is shutting down", actor="system")
         if c.ea_server is not None:
             await c.ea_server.stop()
         await c.tick_writer.flush()
@@ -163,8 +157,8 @@ class Engine:
             "reconciliation", self._once(c.reconciliation.reconcile_connected), interval_s=15.0, timeout_s=90,
             critical=True,
         )  # fmt: skip
-        add("autonomy", c.autonomy.tick, interval_s=2.0, timeout_s=30)
-        add("autopilot", c.autopilot.tick, interval_s=5.0, timeout_s=90, initial_delay_s=5.0)  # ADR 0043
+        add("account_state", c.account_state.tick, interval_s=2.0, timeout_s=30)
+        add("autopilot", c.autopilot.tick, interval_s=5.0, timeout_s=90, initial_delay_s=5.0)  # ADR 0043, 0044
         add("supervisor", c.supervisor.tick, interval_s=s.supervisor_interval_s, timeout_s=30, critical=True)
         add("tick_writer", c.tick_writer.flush, interval_s=1.0, timeout_s=15)
         add(

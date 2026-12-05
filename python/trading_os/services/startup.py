@@ -1,13 +1,13 @@
 """« Démarrer le système » (ADR 0034): bring the trading system from stopped to a *verified* starting mode, and say plainly what
 works and what blocks.
 
-The core already starts all its engines when the process starts (``runtime/engine.py``) and the autonomy always begins OFF. So « start »
-is not a second launcher: it **verifies** each component in the order of the mission (application, services, database, terminal,
-account, agent, reconciliation, market data, strategy, guardian, risk, autonomy), forces the two things that are only cheap to do on
-purpose — a fresh read of the terminal and a reconciliation — and then climbs the autonomy ladder from OFF to OBSERVE (or, when asked,
-CONFIRM). It never climbs further: authorising automatic trading is :meth:`authorize_automatic`, a separate gesture.
+The core already starts all its engines when the process starts (``runtime/engine.py``). So « start » is not a second launcher: it
+**verifies** each component in the order of the mission (application, services, database, terminal, account, agent, reconciliation,
+market data, strategy, guardian, risk, account state), and forces the two things that are only cheap to do on purpose — a fresh read of
+the terminal and a reconciliation. Since ADR 0044 there is no ladder to climb: the account is AUTONOMOUS or HALTED, and the entries wait
+for every condition of § 2.2.
 
-Nothing here sends an order, connects with a password, or arms by itself on a restart. The only connection it attempts is the one the
+Nothing here sends an order, connects with a password, or lifts a halt. The only connection it attempts is the one the
 terminal already holds (no secret), for the account the trader selected.
 """
 
@@ -21,16 +21,13 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from trading_os import __version__
+from trading_os.domain.account_state.readiness import ReadinessReport
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.accounts.models import Account, Environment
-from trading_os.domain.autonomy import plan_modes
-from trading_os.domain.autonomy.plan_modes import PlanMode
-from trading_os.domain.autonomy.readiness import ReadinessReport
-from trading_os.domain.autonomy.state import AutonomyMode, rank
 from trading_os.domain.events import SystemStartFinished, SystemStartRequested
 from trading_os.domain.execution.commands import CommandState
 from trading_os.domain.system.startup import (
     REAL_ACCOUNT_BANNER,
-    START_TARGETS,
     AccountPanel,
     EntryCheck,
     StartupRun,
@@ -42,8 +39,8 @@ from trading_os.domain.system.startup import (
 from trading_os.infrastructure.database.pool import Database
 from trading_os.runtime.heartbeat import Heartbeat
 from trading_os.runtime.supervisor import Supervisor
+from trading_os.services.account_state import AccountStateService
 from trading_os.services.accounts import AccountService
-from trading_os.services.autonomy import AutonomyService
 from trading_os.services.execution import ExecutionService
 from trading_os.services.guardian import AccountGuardianService
 from trading_os.services.market_data import MarketDataService
@@ -51,7 +48,7 @@ from trading_os.services.positions import PositionService
 from trading_os.services.reconciliation import ReconciliationService
 from trading_os.services.risk import RiskService
 from trading_os.services.strategy import StrategyService
-from trading_os.shared.errors import Conflict, Forbidden, TradingOsError, ValidationFailed
+from trading_os.shared.errors import TradingOsError
 from trading_os.shared.events.dispatcher import EventDispatcher
 from trading_os.shared.time import Clock
 
@@ -70,7 +67,7 @@ STAGE_LABELS = {
     "strategy": "Strategy Engine",
     "guardian": "Account Guardian",
     "risk": "Risk Engine",
-    "autonomy": "Mode d'autonomie",
+    "account_state": "État du compte",
     "trading": "Autorisation de prendre des positions",
 }
 BLOCKING_STAGES = frozenset({"database", "terminal", "account"})
@@ -95,7 +92,7 @@ class StartupService:
         risk: RiskService,
         execution: ExecutionService,
         reconciliation: ReconciliationService,
-        autonomy: AutonomyService,
+        account_state: AccountStateService,
         guardian: AccountGuardianService,
         strategy: StrategyService,
         supervisor: Supervisor,
@@ -111,7 +108,7 @@ class StartupService:
         self._risk = risk
         self._execution = execution
         self._reconciliation = reconciliation
-        self._autonomy = autonomy
+        self._state = account_state
         self._guardian = guardian
         self._strategy = strategy
         self._supervisor = supervisor
@@ -124,53 +121,34 @@ class StartupService:
         self._task: asyncio.Task[None] | None = None
 
     # ------------------------------------------------------------------------------------------ starting
-    async def begin(
-        self, target: AutonomyMode = AutonomyMode.OBSERVE, *, acknowledge_real_account: bool = False
-    ) -> StartupRun:
+    async def begin(self) -> StartupRun:
         """Start the sequence in the background and return at once; the cockpit follows it through :meth:`status`. A second call while
         a run is going on returns that run — a double click starts nothing twice."""
-        if target not in START_TARGETS:
-            raise ValidationFailed(
-                f"starting climbs to OBSERVE or CONFIRM at most, not {target.value}: authorising automatic trading is a separate gesture",
-                code="invalid_target",
-            )
         if self._run is not None and self._run.state is StartupRunState.RUNNING:
             return self._run
         account = await self._selected_account()
-        if (
-            account is not None
-            and account.environment is Environment.LIVE
-            and rank(target) >= rank(AutonomyMode.CONFIRM)
-            and not acknowledge_real_account
-        ):
-            raise Forbidden(
-                "real account: starting up to CONFIRM needs the explicit confirmation of the trader",
-                code="real_account_confirmation_required",
-            )
-        run = StartupRun(
-            run_id=uuid.uuid4().hex[:12],
-            state=StartupRunState.RUNNING,
-            target_mode=target,
-            started_at=self._clock.now(),
-        )
+        run = StartupRun(run_id=uuid.uuid4().hex[:12], state=StartupRunState.RUNNING, started_at=self._clock.now())
         self._run = run
         await self._events.publish(
             SystemStartRequested(
-                account_id=account.id if account else None, correlation_id=run.run_id, run_id=run.run_id,
-                target_mode=target,
+                account_id=account.id if account else None, correlation_id=run.run_id, run_id=run.run_id
             )
-        )  # fmt: skip
-        self._task = asyncio.create_task(self._execute(run.run_id, target), name=f"startup-{run.run_id}")
+        )
+        self._task = asyncio.create_task(self._execute(run.run_id), name=f"startup-{run.run_id}")
         return run
+
+    @property
+    def last_run(self) -> StartupRun | None:
+        return self._run
 
     async def join(self) -> None:
         """Wait for the run in progress, if any (tests, and a graceful stop)."""
         if self._task is not None:
             await asyncio.shield(self._task)
 
-    async def _execute(self, run_id: str, target: AutonomyMode) -> None:
+    async def _execute(self, run_id: str) -> None:
         try:
-            state, reached, message, blocked_on = await self._sequence(target)
+            state, reached, message, blocked_on = await self._sequence()
         except asyncio.CancelledError:
             raise
         except Exception as error:  # a bug must never leave a run « RUNNING » for ever
@@ -185,18 +163,18 @@ class StartupService:
             SystemStartFinished(
                 account_id=account.id if account else None, correlation_id=run_id, run_id=run_id,
                 outcome={StartupRunState.DONE: "done", StartupRunState.PARTIAL: "partial"}.get(state, "blocked"),
-                reached_mode=run.reached_mode if run else None, message=message, blocked_on=blocked_on,
+                state=run.account_state if run else None, message=message, blocked_on=blocked_on,
             )
         )  # fmt: skip
 
     def _finish(
-        self, state: StartupRunState, reached: AutonomyMode | None, message: str, blocked_on: list[str]
+        self, state: StartupRunState, reached: AccountState | None, message: str, blocked_on: list[str]
     ) -> None:
         if self._run is None:
             return
         self._run = self._run.model_copy(
             update={
-                "state": state, "finished_at": self._clock.now(), "current_stage": None, "reached_mode": reached,
+                "state": state, "finished_at": self._clock.now(), "current_stage": None, "account_state": reached,
                 "message": message, "blocked_on": blocked_on,
             }
         )  # fmt: skip
@@ -206,7 +184,7 @@ class StartupService:
             self._run = self._run.model_copy(update={"current_stage": stage_id})
 
     # ------------------------------------------------------------------------------------------ the sequence
-    async def _sequence(self, target: AutonomyMode) -> tuple[StartupRunState, AutonomyMode | None, str, list[str]]:
+    async def _sequence(self) -> tuple[StartupRunState, AccountState | None, str, list[str]]:
         blocked = StartupRunState.BLOCKED
         # 1-3. the application, its services, the database
         self._at("application")
@@ -219,12 +197,12 @@ class StartupService:
                 "the database does not answer: nothing can be recorded, so nothing starts",
                 ["database"],
             )
-        if self._autonomy.halted():
+        if self._state.halted():
             return (
                 blocked,
-                None,
-                "the system is HALTED: acknowledge the halt (it lands on OFF) before starting",
-                ["autonomy"],
+                AccountState.HALTED,
+                "the system is HALTED: a person resumes it (with the passphrase) before starting",
+                ["account_state"],
             )
 
         # 4-5. the account, then the terminal it is read from
@@ -282,34 +260,22 @@ class StartupService:
         except TradingOsError as error:
             logger.warning("startup: the risk cycle could not run: %s", error.safe_message)
 
-        # 12. the autonomy ladder, one rung at a time, never beyond CONFIRM
-        self._at("autonomy")
-        reached = self._autonomy.mode
-        for rung in (AutonomyMode.OBSERVE, AutonomyMode.CONFIRM):
-            if rank(rung) > rank(target) or rank(rung) <= rank(reached):
-                continue
-            if rung is AutonomyMode.CONFIRM:  # the first rung that can send an order: every condition of § 2.2
-                red = [
-                    c for c in await self._entry_checks(account, fresh=True) if not c.ok
-                ]  # at this instant, not from the cache
-                if red:
-                    ids = [c.check_id for c in red]
-                    return (
-                        StartupRunState.PARTIAL, reached,
-                        f"started in {reached.value}; CONFIRM is held back by {len(red)} check(s): {', '.join(ids)}", ids,
-                    )  # fmt: skip
-            try:
-                await self._autonomy.arm(rung, actor="startup")
-            except TradingOsError as error:
-                return (
-                    StartupRunState.PARTIAL if reached is not AutonomyMode.OFF else blocked,
-                    reached,
-                    error.safe_message,
-                    ["autonomy"],
-                )
-            reached = rung
+        # 12. the account's state, then every condition of § 2.2, at this instant and not from the cache
+        self._at("account_state")
+        state = self._state.effective(account)
+        if state is AccountState.HALTED:
+            return (
+                StartupRunState.PARTIAL, state, f"verified, but the account is HALTED: {self._state.effective_reason(account)}",
+                ["account_state"],
+            )  # fmt: skip
+        red = [c for c in await self._entry_checks(account, fresh=True) if not c.ok]
         self._at("trading")
-        return StartupRunState.DONE, reached, f"the system is running in {reached.value}", []
+        if red:
+            ids = [c.check_id for c in red]
+            return (
+                StartupRunState.PARTIAL, state, f"AUTONOMOUS; the entries wait for {len(red)} check(s): {', '.join(ids)}", ids,
+            )  # fmt: skip
+        return StartupRunState.DONE, state, "the system is running: AUTONOMOUS, every condition holds", []
 
     async def _wait(self, ready: Callable[[], bool], seconds: float) -> bool:
         waited = 0.0
@@ -327,84 +293,35 @@ class StartupService:
             return False
         return read and self._positions.terminal_connected(account_id)
 
-    # ------------------------------------------------------------------------------------------ authorising automatic trading
-    async def authorize_automatic(self, *, acknowledge_real_account: bool = False) -> tuple[AutonomyMode, PlanMode]:
-        """Climb one rung from CONFIRM to ARMED, or from ARMED to AUTONOMOUS (DEMO_AUTO / LIVE_AUTO in the plan's words). Explicit,
-        one rung, and only with every condition green *now*; a real account needs the trader's explicit confirmation."""
-        account = await self._selected_account()
-        if account is None:
-            raise Conflict("no account is selected", code="no_active_account")
-        mode = self._autonomy.effective_mode(account)
-        nxt = _next_automatic(mode)
-        if nxt is None:
-            raise ValidationFailed(
-                f"automatic trading is authorised from CONFIRM (or ARMED), not from {mode.value}: start the system and climb first",
-                code="not_a_step_up",
-            )
-        if account.environment is Environment.LIVE and not acknowledge_real_account:
-            raise Forbidden(
-                "real account: authorising automatic trading needs the explicit confirmation of the trader",
-                code="real_account_confirmation_required",
-            )
-        red = [c for c in await self._entry_checks(account, fresh=True) if not c.ok]
-        if red:
-            raise Forbidden(
-                "not every condition holds: " + ", ".join(c.check_id for c in red), code="not_ready",
-                details={"blockers": [c.check_id for c in red], "checks": [c.model_dump(mode="json") for c in red]},
-            )  # fmt: skip
-        await self._autonomy.arm(nxt, actor="user")
-        return nxt, plan_modes.plan_mode(nxt, account.environment)
-
     # ------------------------------------------------------------------------------------------ the picture
     async def status(self) -> StartupStatus:
         now = self._clock.now()
         account = await self._selected_account_quietly()
-        ceiling = await self._autonomy.ceiling()
-        mode = self._autonomy.effective_mode(account) if account else self._autonomy.mode
+        state = self._state.effective(account)
         environment = account.environment if account else Environment.DEMO
-        plan = plan_modes.plan_mode(mode, environment)
-        halted = self._autonomy.halted()
+        halted = state is AccountState.HALTED
         checks = await self._entry_checks(account)
         blockers = [c.check_id for c in checks if not c.ok]
         green = not blockers
-        rights = plan_modes.rights(plan)
-        stages = await self._stages(account, checks, mode, plan, halted)
-        nxt = _next_automatic(mode)
-        authorize_blockers = list(blockers)
-        if nxt is not None and rank(nxt) > rank(ceiling):
-            authorize_blockers.append("ceiling")
-        if halted:
-            authorize_blockers.append("halted")
+        stages = await self._stages(account, checks, state)
         return StartupStatus(
             evaluated_at=now, run=self._run, stages=self._overlay(stages), checks=checks, checks_green=green,
-            blockers=blockers, mode=mode, plan_mode=plan, rights=rights, ladder=plan_modes.ladder(environment),
-            ceiling=ceiling, halted=halted, halted_reason=self._autonomy.state.halted_reason,
-            entries_authorized=self._entries_ok(rights.sends_orders, green, halted),
-            entries_reason=self._entries_reason(mode, plan, rights.sends_orders, blockers, halted),
+            blockers=blockers, state=state, halted=halted, halted_reason=self._state.effective_reason(account),
+            entries_authorized=not halted and green,
+            entries_reason=self._entries_reason(account, blockers),
             real_account=environment is Environment.LIVE and account is not None,
             real_account_banner=REAL_ACCOUNT_BANNER if account and environment is Environment.LIVE else None,
-            account=self._panel(account, ceiling) if account else None,
-            can_start=not halted and (self._run is None or self._run.state is not StartupRunState.RUNNING),
-            next_automatic_mode=nxt,
-            can_authorize_automatic=nxt is not None and not authorize_blockers,
-            authorize_blockers=authorize_blockers if nxt is not None else [],
+            account=self._panel(account) if account else None,
+            can_start=not self._state.halted() and (self._run is None or self._run.state is not StartupRunState.RUNNING),
+            can_resume=halted and account is not None,
         )  # fmt: skip
 
-    @staticmethod
-    def _entries_ok(sends_orders: bool, green: bool, halted: bool) -> bool:
-        return sends_orders and green and not halted
-
-    @staticmethod
-    def _entries_reason(
-        mode: AutonomyMode, plan: PlanMode, sends_orders: bool, blockers: list[str], halted: bool
-    ) -> str:
-        if halted:
-            return "the system is halted: new entries are cut"
-        if not sends_orders:
-            return f"mode {plan.value}: analysis only, no order reaches the broker"
+    def _entries_reason(self, account: Account | None, blockers: list[str]) -> str:
+        if (reason := self._state.effective_reason(account)) is not None:
+            return f"HALTED: {reason}; new entries are cut, closing stays available"
         if blockers:
             return f"{len(blockers)} condition(s) not met: {', '.join(blockers)}"
-        return f"mode {plan.value}: every condition holds"
+        return "AUTONOMOUS: every condition holds"
 
     def _overlay(self, stages: list[StartupStage]) -> list[StartupStage]:
         """While the sequence is on a stage, that stage reads STARTING unless it is already working."""
@@ -419,8 +336,9 @@ class StartupService:
         ]
 
     async def _stages(
-        self, account: Account | None, checks: list[EntryCheck], mode: AutonomyMode, plan: PlanMode, halted: bool
+        self, account: Account | None, checks: list[EntryCheck], state: AccountState
     ) -> list[StartupStage]:
+        halted = state is AccountState.HALTED
         by_id = {c.check_id: c for c in checks}
         out: list[StartupStage] = []
 
@@ -505,9 +423,7 @@ class StartupService:
             )
         from_check("market_data", "market_data_fresh", red=StartupStageState.DEGRADED)
         if halted:
-            add("strategy", StartupStageState.HALTED, "the system is halted: no new setup is acted on")
-        elif mode is AutonomyMode.OFF:
-            add("strategy", StartupStageState.STOPPED, "OFF: the strategies do not evaluate")
+            add("strategy", StartupStageState.HALTED, "the account is halted: no new setup is acted on")
         else:
             from_check("strategy", "strategy_valid", red=StartupStageState.DEGRADED)
         from_check("guardian", "guardian_running", red=StartupStageState.DEGRADED)
@@ -523,33 +439,25 @@ class StartupService:
                 StartupStageState.RUNNING if limits.ok else StartupStageState.DEGRADED,
                 limits.detail if not limits.ok else risk.detail,
             )
-        if halted:
-            add("autonomy", StartupStageState.HALTED, self._autonomy.state.halted_reason or "halted")
-        elif mode is AutonomyMode.OFF:
-            add(
-                "autonomy",
-                StartupStageState.STOPPED,
-                f"OFF: the system starts stopped and never resumes by itself (ceiling {(await self._autonomy.ceiling()).value})",
-            )
-        else:
-            add("autonomy", StartupStageState.RUNNING, f"{plan.value} ({mode.value})")
-        rights = plan_modes.rights(plan)
         red_ids = [c.check_id for c in checks if not c.ok]
         if halted:
+            add("account_state", StartupStageState.HALTED, self._state.effective_reason(account) or "halted")
             add("trading", StartupStageState.HALTED, "halted: new entries are cut; closing stays available")
-        elif mode is AutonomyMode.OFF:
-            add("trading", StartupStageState.STOPPED, "no position can be taken: the system is OFF")
-        elif not rights.sends_orders:
-            add("trading", StartupStageState.READY, f"{plan.value}: analysis only, no order reaches the broker")
-        elif red_ids:
-            add("trading", StartupStageState.DEGRADED, f"held back by: {', '.join(red_ids)}")
         else:
-            add("trading", StartupStageState.RUNNING, f"{plan.value}: every condition holds")
+            add(
+                "account_state",
+                StartupStageState.RUNNING,
+                "AUTONOMOUS: the system trades by itself, inside the Risk Engine",
+            )
+            if red_ids:
+                add("trading", StartupStageState.DEGRADED, f"held back by: {', '.join(red_ids)}")
+            else:
+                add("trading", StartupStageState.RUNNING, "AUTONOMOUS: every condition holds")
         return out
 
     # ------------------------------------------------------------------------------------------ the conditions of § 2.2
     async def _entry_checks(self, account: Account | None, *, fresh: bool = False) -> list[EntryCheck]:
-        report: ReadinessReport = await self._autonomy.readiness(fresh=fresh)
+        report: ReadinessReport = await self._state.readiness(fresh=fresh)
         checks = [
             EntryCheck(check_id=c.check_id, label=c.label, ok=c.ok, detail=c.detail, source="readiness")
             for c in report.checks
@@ -621,7 +529,7 @@ class StartupService:
             )  # fmt: skip
 
         blocks = list(self._supervisor.degraded_for(account.id))
-        if self._autonomy.halted():
+        if self._state.halted():
             blocks.append("the system is halted")
         if status is not None and status.lockout_reason:
             blocks.append(f"lockout: {status.lockout_reason}")
@@ -632,11 +540,10 @@ class StartupService:
             "; ".join(blocks) if blocks else "nothing blocks entries",
         )
 
-        ceiling = self._autonomy.ceiling_for(account)
+        state = self._state.effective(account)
         add(
-            "mode_authorized", "Autonomy mode explicitly authorised", rank(ceiling) >= rank(AutonomyMode.CONFIRM),
-            f"the ceiling of this account is {ceiling.value}"
-            + ("" if rank(ceiling) >= rank(AutonomyMode.CONFIRM) else ": raise it in Settings to go beyond observation"),
+            "account_autonomous", "Account AUTONOMOUS (not halted)", state is AccountState.AUTONOMOUS,
+            "AUTONOMOUS" if state is AccountState.AUTONOMOUS else f"HALTED: {self._state.effective_reason(account)}",
         )  # fmt: skip
         return checks
 
@@ -659,7 +566,7 @@ class StartupService:
         except TradingOsError:
             return None
 
-    def _panel(self, account: Account, ceiling: AutonomyMode) -> AccountPanel:
+    def _panel(self, account: Account) -> AccountPanel:
         from trading_os.domain.execution.close_all import mask_login
 
         figures = self._positions.snapshot(account.id)
@@ -672,16 +579,8 @@ class StartupService:
             balance=figures.balance if figures else None, equity=figures.equity if figures else None,
             leverage=figures.leverage if figures else None,
             terminal_trade_allowed=figures.trade_allowed if figures else None, trading_enabled=account.trading_enabled,
-            agent_connected=status is not None, agent_tradable=status.tradable if status else None, ceiling=ceiling,
+            agent_connected=status is not None, agent_tradable=status.tradable if status else None,
         )  # fmt: skip
-
-
-def _next_automatic(mode: AutonomyMode) -> AutonomyMode | None:
-    if mode is AutonomyMode.CONFIRM:
-        return AutonomyMode.ARMED
-    if mode is AutonomyMode.ARMED:
-        return AutonomyMode.AUTONOMOUS
-    return None
 
 
 __all__ = ["StartupService", "Timings"]

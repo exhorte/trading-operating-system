@@ -9,9 +9,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
 
 const REFRESH_ON = [
-  "autonomy.mode_changed",
+  "account.state_changed",
   "autonomy.readiness_changed",
-  "autonomy.halted",
   "risk.state_updated",
   "strategy.evaluation_completed",
 ] as const;
@@ -36,7 +35,7 @@ export function WhyNoTradePanel() {
   return (
     <Panel
       title="Pourquoi pas de trade ?"
-      description={`mode ${data.mode} · plafond ${data.ceiling}`}
+      description={`état ${data.state}`}
       icon={CircleHelp}
       untrusted={untrusted}
       actions={

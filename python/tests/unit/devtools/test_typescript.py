@@ -244,8 +244,9 @@ def test_an_event_registered_by_something_else_in_the_process_is_not_part_of_the
 
 def test_every_event_and_the_snapshot_have_a_payload_type(generated: str) -> None:
     assert '"system.snapshot": {' in generated and '"risk.state_updated": {' in generated
-    assert '"autonomy.halted": {' in generated and '"execution.command_created": {' in generated
-    assert "accountStates: Record<string, AccountState>;" in generated
+    assert '"account.state_changed": {' in generated and '"execution.command_created": {' in generated
+    assert "accountStates: Record<string, AccountLiveState>;" in generated
+    assert '"autonomy.halted"' not in generated  # the ladder's events are gone (ADR 0044)
 
 
 def test_the_cockpit_reads_the_kill_switch_reason_from_the_core_not_from_a_copy(generated: str) -> None:

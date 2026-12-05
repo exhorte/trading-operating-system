@@ -40,7 +40,6 @@ from trading_os.domain.accounts.rules_ledger import (
     resolve_rules,
     version_status,
 )
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.risk.policy import DrawdownPolicy, RiskProfile
 from trading_os.shared.errors import ValidationFailed
 
@@ -97,8 +96,8 @@ class TestAccountModel:
         with pytest.raises(ValidationError):
             account(currency="US")
 
-    def test_a_new_account_can_never_exceed_observe(self) -> None:
-        assert account().execution_profile.max_mode is AutonomyMode.OBSERVE
+    def test_a_new_account_has_no_ceiling(self) -> None:
+        assert account().execution_profile.max_mode is None  # ADR 0044: read without effect
         assert account().status.value == "DISCONNECTED" and account().trading_enabled
 
     def test_rules_round_trip_through_with_rules(self) -> None:

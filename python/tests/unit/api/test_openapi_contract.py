@@ -36,7 +36,9 @@ SURFACE: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/accounts/{account_id}/credentials"), ("PUT", "/api/accounts/{account_id}/credentials"),
         ("DELETE", "/api/accounts/{account_id}/credentials"),
         ("GET", "/api/active-account"), ("PUT", "/api/active-account"),
-        # autonomy
+        # the account state (ADR 0044, lot K1); the ladder's routes stay, answering 410 (halt is an alias, state a read)
+        ("GET", "/api/accounts/{account_id}/state"), ("POST", "/api/accounts/{account_id}/halt"),
+        ("POST", "/api/accounts/{account_id}/resume"),
         ("GET", "/api/autonomy/state"), ("POST", "/api/autonomy/arm"), ("POST", "/api/autonomy/renew"),
         ("POST", "/api/autonomy/disarm"), ("POST", "/api/autonomy/halt"),
         ("GET", "/api/autonomy/promotion"), ("GET", "/api/why-no-trade"), ("GET", "/api/guardian"),  # ADR 0025, 0027, 0028
@@ -53,7 +55,7 @@ SURFACE: frozenset[tuple[str, str]] = frozenset(
         # close all positions (ADR 0034): a preview, one human gesture that submits ordinary CLOSE commands, and the follow-up of the batch
         ("GET", "/api/execution/close-all/preview"), ("POST", "/api/execution/close-all"),
         ("GET", "/api/execution/close-all/{batch_id}"), ("POST", "/api/execution/close-all/{batch_id}/verify"),
-        # start-up of the trading system (ADR 0034): the stages, « start » (never above CONFIRM), and the separate automatic-trading gesture
+        # start-up of the trading system (ADR 0034): the stages, « start », and the old automatic-trading gesture (410)
         ("GET", "/api/system/startup"), ("POST", "/api/system/startup"),
         ("POST", "/api/system/startup/authorize-automatic"),
         # live measures (ADR 0035, L1): read-only

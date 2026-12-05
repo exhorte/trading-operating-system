@@ -6,6 +6,16 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-12-05 (**lot K1-a : un seul mode, AUTONOMOUS ou HALTED**)
+
+- Décisions d'Exhorte avant de construire : démo `AUTONOMOUS` au démarrage, compte réel `HALTED` tant qu'une personne ne l'a pas repris dans le processus (phrase secrète) ; un seul état par processus (celui du compte actif) ; deux lots, K1-a (cœur) puis K1-b (cockpit).
+- `domain/account_state/` et `AccountStateService` remplacent l'échelle, le bail, le plafond et la promotion ; superviseur sans `DISARM` (un défaut bloque les entrées) ; démarrage sans cible ; pilote « rattacher et tenir ».
+- API : `/api/accounts/{id}/state|halt|resume` (geste renforcé) ; routes de l'échelle en `410 gone` ; `/api/autonomy/halt` et `/state` en alias jusqu'à J1 ; événement `account.state_changed`. `TRADING_MODE`, `AUTOPILOT_TARGET`, `maxMode` lus sans effet (journal, santé, `doctor`).
+- Trouvé en route : deux collisions de noms de schémas (`AccountStatus` des comptes, `AccountState` de l'instantané WebSocket) cassaient `gen-types` : renommés `AccountStateStatus` et `AccountLiveState`. Un ordre envoyé par une personne en `AUTONOMOUS` est enregistré `confirm`.
+- Cockpit : état `AUTONOMOUS`/`HALTED`, écran Démarrage sans échelon (démarrer, arrêter, reprendre par geste). Reste K1-b : passe complète, runbook.
+
+---
+
 ## 2026-12-05 (**lot H0 : le socle du cockpit**)
 
 - Branche poussée (`674cdfc..45cc02f`, E1 en ligne). `npm ci` dans le worktree ; lightweight-charts 5.3.0 et ECharts 6.1.0 épinglés ; jsdom et Testing Library en dépendances de test.

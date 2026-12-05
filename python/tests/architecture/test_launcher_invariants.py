@@ -51,7 +51,7 @@ def test_it_imports_nothing_that_decides_risks_or_executes() -> None:
         "trading_os.domain.guardian",
         "trading_os.domain.positions",
         "trading_os.domain.strategy",
-        "trading_os.domain.autonomy",
+        "trading_os.domain.account_state",
         "MetaTrader5",
     )
     offenders = {

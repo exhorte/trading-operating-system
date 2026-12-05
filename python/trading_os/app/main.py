@@ -24,6 +24,7 @@ from trading_os import __version__
 from trading_os.api.capabilities import document_capabilities, enforce_capability
 from trading_os.api.errors import document_error_envelope, install_error_handlers
 from trading_os.api.routes import (
+    account_state,
     accounts,
     autonomy,
     data,
@@ -134,7 +135,7 @@ def create_app(
     )
 
     for router in (
-        system.router, accounts.router, accounts.active_router, autonomy.router, risk.router, execution.router,
+        system.router, accounts.router, accounts.active_router, account_state.router, autonomy.router, risk.router, execution.router,
         market.router, journal.router, strategy.router, guardian.router, why.router, governance_routes.router,
         strategies.router, data.router,
     ):  # fmt: skip

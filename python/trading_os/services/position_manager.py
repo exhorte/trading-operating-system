@@ -18,9 +18,9 @@ import logging
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
+from trading_os.domain.account_state.readiness import Fact
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.accounts.models import Account
-from trading_os.domain.autonomy.readiness import Fact
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.commands import CommandKind, ExecutionRequest
 from trading_os.domain.execution.trace import is_trace
 from trading_os.domain.market.sessions import TradingWindow, in_trading_window, minutes_until_window_end
@@ -38,9 +38,9 @@ from trading_os.domain.positions.models import PendingOrder, Position
 from trading_os.domain.primitives import DomainModel
 from trading_os.domain.risk.sizing import commission_in_price
 from trading_os.infrastructure.database.repositories import Repositories
+from trading_os.services.account_state import AccountStateService
 from trading_os.services.accounts import AccountService
 from trading_os.services.attempts import MAX_ATTEMPTS, next_attempt
-from trading_os.services.autonomy import AutonomyService
 from trading_os.services.execution import ExecutionService
 from trading_os.services.market_data import MarketDataService
 from trading_os.services.positions import PositionService
@@ -49,8 +49,8 @@ from trading_os.shared.time import Clock
 
 logger = logging.getLogger(__name__)
 
-ACTING_MODES = frozenset({AutonomyMode.CONFIRM, AutonomyMode.ARMED, AutonomyMode.AUTONOMOUS})
-SHOWING_MODES = frozenset({AutonomyMode.OBSERVE})
+# AUTONOMOUS acts; HALTED only shows what it would do — the halt refuses every automatic command, the exits are a person's (ADR 0033).
+ACTING_STATES = frozenset({AccountState.AUTONOMOUS})
 STALE_AFTER = timedelta(minutes=2)  # the manager did not run for this long while it should have
 
 
@@ -73,7 +73,7 @@ class PositionManagerService:
         positions: PositionService,
         market: MarketDataService,
         execution: ExecutionService,
-        autonomy: AutonomyService,
+        account_state: AccountStateService,
         repos: Repositories,
         clock: Clock,
         plan: ExitPlan | None = None,
@@ -83,7 +83,7 @@ class PositionManagerService:
         self._positions = positions
         self._market = market
         self._execution = execution
-        self._autonomy = autonomy
+        self._account_state = account_state
         self._repos = repos
         self._clock = clock
         self.plan = plan or ExitPlan()
@@ -146,13 +146,8 @@ class PositionManagerService:
         if not self._positions.baselined(account_id):
             return 0  # the broker's exposure has not been read yet: nothing to judge
         account = await self._accounts.effective(account_id)
-        mode = self._autonomy.effective_mode(account)
+        mode = self._account_state.effective(account)
         now = self._clock.now()
-        if mode not in ACTING_MODES and mode not in SHOWING_MODES:
-            self._last[account_id] = []
-            self._last_run_at[account_id] = now
-            self._failure.pop(account_id, None)
-            return 0
         window = self._window(account, now)
         planned: list[PlannedAction] = []
         problem: str | None = None
@@ -173,7 +168,7 @@ class PositionManagerService:
         submitted = 0
         final: list[PlannedAction] = []
         for entry in planned:
-            if mode in ACTING_MODES:
+            if mode in ACTING_STATES:
                 entry, sent = await self._act(account, entry, now)
                 submitted += sent
             final.append(entry)
@@ -275,4 +270,4 @@ class _CannotManage(Exception):
     """A managed position the manager cannot judge (no quote, no specification, no opening numbers)."""
 
 
-__all__ = ["ACTING_MODES", "PlannedAction", "PositionManagerService"]
+__all__ = ["ACTING_STATES", "PlannedAction", "PositionManagerService"]

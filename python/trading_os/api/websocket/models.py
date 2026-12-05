@@ -10,8 +10,8 @@ from datetime import datetime
 
 from pydantic import Field
 
+from trading_os.domain.account_state.overview import AccountStateOverview
 from trading_os.domain.accounts.models import Account, AccountSnapshot
-from trading_os.domain.autonomy.overview import AutonomyOverview
 from trading_os.domain.execution.agent import AgentStatus
 from trading_os.domain.execution.commands import ExecutionCommand
 from trading_os.domain.market.calendar import CalendarSnapshot
@@ -22,7 +22,7 @@ from trading_os.domain.risk.view import RiskStatus
 from trading_os.domain.system.supervision import Finding, Severity
 
 
-class AccountState(DomainModel):
+class AccountLiveState(DomainModel):
     """What the core holds in memory about one connected account."""
 
     snapshot: AccountSnapshot | None
@@ -45,7 +45,7 @@ class CockpitSnapshot(DomainModel):
     version: str
     active_account_id: str | None
     accounts: list[Account]
-    autonomy: AutonomyOverview
+    account_state: AccountStateOverview
     health: HealthDigest
     calendar: CalendarSnapshot
-    account_states: dict[str, AccountState] = Field(default_factory=dict)  # by account id, connected accounts only
+    account_states: dict[str, AccountLiveState] = Field(default_factory=dict)  # by account id, connected accounts only

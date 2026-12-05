@@ -7,7 +7,7 @@ from datetime import datetime
 from pydantic import ConfigDict, Field
 
 from trading_os.api.schemas.common import StrictRequest
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
+from trading_os.domain.account_state.state import AccountState, ExecutionRoute
 from trading_os.domain.execution.agent import AgentStatus
 from trading_os.domain.execution.commands import ExecutionCommand, ExecutionRequest
 from trading_os.domain.positions.reconciliation import ReconciliationReport
@@ -25,8 +25,8 @@ class ExecutionState(DomainModel):
     """Everything the cockpit needs to know about executing on one account, in one read."""
 
     account_id: AccountId
-    mode: AutonomyMode  # what the account is really in: the system's state under the account's own ceiling
-    route: ExecutionRoute  # what happens to an approved order in that mode
+    state: AccountState  # what the account is really in (ADR 0044): AUTONOMOUS, or HALTED
+    route: ExecutionRoute  # what happens to an approved order in that state
     agent: AgentStatus | None  # the EA attached to this account's terminal, if any
     agent_last_heartbeat_at: datetime | None = None
     in_doubt: list[ExecutionCommand]  # sent and not yet settled — they block disconnecting and switching away

@@ -11,7 +11,7 @@ import pytest
 from tests.support.builders import make_decision, make_intent, make_request
 from tests.support.harness import Harness
 from tests.unit.services.test_accounts_service import exness, service
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
+from trading_os.domain.account_state.state import ExecutionRoute
 from trading_os.domain.events import PositionClosed, PositionOpened
 from trading_os.domain.execution.commands import CommandState, ExecutionCommand
 from trading_os.domain.execution.idempotency import request_fingerprint
@@ -232,7 +232,7 @@ async def commanded(env: Env, position: int) -> tuple[str, str, str]:
     request = make_request(f"cmd-{position}", account_id=env.account_id, risk_decision_id=decision.decision_id)
     command = ExecutionCommand(
         request=request, fingerprint=request_fingerprint(request), state=CommandState.EXECUTED,
-        route=ExecutionRoute.AUTOMATIC, mode=AutonomyMode.ARMED, created_at=h.clock.now(),
+        route=ExecutionRoute.AUTOMATIC, mode="AUTONOMOUS", created_at=h.clock.now(),
         expires_at=h.clock.now() + timedelta(seconds=60), filled_volume=0.05, broker_position_id=str(position),
     )  # fmt: skip
     await h.repos.execution.insert(command, h.clock.now())

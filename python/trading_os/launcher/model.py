@@ -86,6 +86,7 @@ class CoreHealth(DomainModel):
     execution_mode: str | None = None
     # The pilot (ADR 0043) is at work: it attaches the account by itself. Read before MetaTrader is closed (R16).
     autopilot_active: bool | None = None
+    ignored_settings: tuple[str, ...] = ()  # settings the core reads without effect (ADR 0044)
 
 
 class EnvironmentFacts(DomainModel):

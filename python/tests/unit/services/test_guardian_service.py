@@ -10,7 +10,7 @@ import pytest
 from tests.support.core import Core, make_ready_core
 from tests.support.harness import Harness
 from tests.unit.services.test_position_manager_service import CAPS, opened_by_the_core, place_position
-from trading_os.domain.autonomy.state import AutonomyMode
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.execution.trace import command_trace
 from trading_os.infrastructure.database.pool import Database
 
@@ -24,8 +24,8 @@ async def h(db: Database) -> Harness:
     return Harness.create(db)
 
 
-async def rig(h: Harness, mode: AutonomyMode = AutonomyMode.ARMED) -> Core:
-    core = await make_ready_core(h, top=mode, calendar=True)
+async def rig(h: Harness, *, halted: bool = False) -> Core:
+    core = await make_ready_core(h, halted=halted, calendar=True)
     await core.register_agent(capabilities=CAPS)
     return core
 
@@ -83,8 +83,8 @@ async def test_the_core_resting_orders_are_cancelled_with_the_flatten(h: Harness
     assert [line["orderId"] for line in lines(core, "execution.cancel")] == ["55"]
 
 
-async def test_in_observe_the_verdict_is_shown_and_nothing_is_created(h: Harness) -> None:
-    core = await rig(h, AutonomyMode.OBSERVE)
+async def test_when_halted_the_verdict_is_shown_and_nothing_is_created(h: Harness) -> None:
+    core = await rig(h, halted=True)
     await opened_by_the_core(core)
     await place_position(core, bid=1.1005)
     breach(core, daily_loss_used_percent=5.0)
@@ -94,8 +94,7 @@ async def test_in_observe_the_verdict_is_shown_and_nothing_is_created(h: Harness
 
 
 async def test_a_stop_missing_for_too_long_closes_the_position_and_not_before(h: Harness) -> None:
-    # CONFIRM: a stop removed under an automatic mode halts the system (reconciliation), and a halted system guards nothing
-    core = await rig(h, AutonomyMode.CONFIRM)
+    core = await rig(h)
     await opened_by_the_core(core)
     await place_position(core, bid=1.1005, stop=0.0)
     assert await core.c.guardian.run() == 0  # first seen without a stop: the grace period starts
@@ -105,8 +104,8 @@ async def test_a_stop_missing_for_too_long_closes_the_position_and_not_before(h:
     assert await core.c.guardian.run() == 1
     command = await core.h.repos.execution.get("gd-close-nostop-987-1")
     assert (
-        command is not None and command.request.kind.value == "CLOSE" and command.state.value == "PENDING"
-    )  # a human confirms
+        command is not None and command.request.kind.value == "CLOSE" and command.state.value == "SENT"
+    )  # AUTONOMOUS: the Guardian sends it
 
 
 async def test_the_first_cycle_after_the_start_writes_a_recovery_note(h: Harness) -> None:
@@ -142,7 +141,7 @@ async def test_a_reached_limit_withdraws_the_resting_orders_even_with_no_positio
 
 
 async def test_a_protective_exit_refused_five_times_halts_the_system_as_a_last_resort(h: Harness) -> None:
-    from trading_os.domain.autonomy.state import ExecutionRoute
+    from trading_os.domain.account_state.state import ExecutionRoute
     from trading_os.domain.execution.commands import CommandKind, CommandState, ExecutionCommand, ExecutionRequest
     from trading_os.domain.execution.idempotency import request_fingerprint
 
@@ -157,15 +156,15 @@ async def test_a_protective_exit_refused_five_times_halts_the_system_as_a_last_r
         )  # fmt: skip
         refused = ExecutionCommand(
             request=request, fingerprint=request_fingerprint(request), state=CommandState.REJECTED,
-            route=ExecutionRoute.AUTOMATIC, mode=AutonomyMode.ARMED, created_at=long_ago, expires_at=long_ago,
+            route=ExecutionRoute.AUTOMATIC, mode="AUTONOMOUS", created_at=long_ago, expires_at=long_ago,
             completed_at=long_ago,
         )  # fmt: skip
         assert await core.h.repos.execution.insert(refused, long_ago)
     breach(core, daily_loss_used_percent=5.0)
-    assert core.c.autonomy.mode is AutonomyMode.ARMED
+    assert core.c.account_state.state is AccountState.AUTONOMOUS
     await core.c.guardian.run()
-    assert core.c.autonomy.mode is AutonomyMode.HALTED
-    assert "guardian" in (core.c.autonomy.state.halted_reason or "")
+    assert core.c.account_state.state is AccountState.HALTED
+    assert "guardian" in (core.c.account_state.status.halted_reason or "")
     assert core.c.guardian.report(core.account.id).actions[0].status == "gave_up"  # type: ignore[union-attr]
 
 
@@ -310,7 +309,7 @@ async def test_ill_health_is_an_alert_only_while_the_core_is_exposed(h: Harness)
 
 
 async def _in_doubt(core: Core, command_id: str = "cmd-doubt-1") -> None:
-    from trading_os.domain.autonomy.state import ExecutionRoute
+    from trading_os.domain.account_state.state import ExecutionRoute
     from trading_os.domain.execution.commands import CommandKind, CommandState, ExecutionCommand, ExecutionRequest
     from trading_os.domain.execution.idempotency import request_fingerprint
     from trading_os.domain.primitives import Side
@@ -322,7 +321,7 @@ async def _in_doubt(core: Core, command_id: str = "cmd-doubt-1") -> None:
     now = core.h.clock.now()
     command = ExecutionCommand(
         request=request, fingerprint=request_fingerprint(request), state=CommandState.UNKNOWN,
-        route=ExecutionRoute.AUTOMATIC, mode=AutonomyMode.ARMED, created_at=now, expires_at=now, sent_at=now,
+        route=ExecutionRoute.AUTOMATIC, mode="AUTONOMOUS", created_at=now, expires_at=now, sent_at=now,
     )  # fmt: skip
     assert await core.h.repos.execution.insert(command, now)
 

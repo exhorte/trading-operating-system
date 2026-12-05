@@ -222,7 +222,7 @@ Contenu, dépendances et critères : **18 §9** (H0 à H6). Responsable possible
 3. ~~**C7** décision complète dans la porte~~ (fait le 2026-12-02).
 4. ~~**G2-a** essai du client live~~ (fait le 2026-12-02 : H1 et H2 vraies).
 5. ~~**D1** registre~~ (fait le 2026-12-04) ; ~~**E1** synthétique, CSV, Parquet~~ (fait le 2026-12-04) ; ~~**H0** socle du cockpit~~ (fait le 2026-12-05) — **E1-MT5** attend MetaTrader ouvert ; ensuite K1 et D4, puis H1 et H2 (écrans du registre et des données, leurs API existent).
-6. **K1** un seul mode.
+6. ~~**K1-a** un seul mode, cœur~~ (fait le 2026-12-05) — **K1-b** passe complète sur le cockpit.
 7. **D4** S01/S02 portées.
 8. **E2** backtests en service.
 9. **G1** hôtes, puis **G2**.

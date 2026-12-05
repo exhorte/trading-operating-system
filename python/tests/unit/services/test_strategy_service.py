@@ -1,5 +1,5 @@
 """StrategyService: S01 on the live candles of the active account — what it records, when it stays silent, and how far a proposal is
-allowed to travel (Strategy → Risk → Execution), with every mode of the autonomy ladder.
+allowed to travel (Strategy → Risk → Execution), with the entries permitted or not (ADR 0044).
 
 The market is the reference S01 scenario (``tests/unit/domain/s01/scenario.py``) stretched to EURUSD prices and shifted in time so its
 last M1 candle closed a minute ago, inside the New York AM killzone — fed to the service through the candle reader, the way the real
@@ -14,7 +14,6 @@ import pytest
 from tests.support.core import Core, make_ready_core
 from tests.support.harness import Harness
 from tests.unit.domain.s01.scenario import BEARISH_HTF, BULLISH_HTF, CONTEXT, H1_DISCOUNT, REACTION
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.events import (
     CandleClosed,
     StrategyEvaluationCompleted,
@@ -111,14 +110,18 @@ class Market:
         }[timeframe][-count:]  # fmt: skip
 
 
+def permit_entries(core: Core, permitted: bool) -> None:
+    """What the account's state answers the Risk Engine: ``False`` is what a red readiness check (or a halt) answers."""
+    core.c.risk.wire(autonomy_permits_entries=lambda: permitted, halted=core.c.account_state.halted)
+
+
 async def rig(
-    h: Harness, top: AutonomyMode = AutonomyMode.CONFIRM, *, quote: bool = True, **market_kwargs: list[Candle]
+    h: Harness, sends: bool = True, *, quote: bool = True, **market_kwargs: list[Candle]
 ) -> tuple[Core, Market, StrategyService]:
-    core = await make_ready_core(h, top=top, calendar=True)
-    if (
-        top is not AutonomyMode.OBSERVE
-    ):  # above OBSERVE an order goes through the agent: one that can place a limit order
+    core = await make_ready_core(h, calendar=True)
+    if sends:  # an order goes through the agent: one that can place a limit order
         await core.register_agent(capabilities=("ping", "halt", "dead_man", "limit", "modify", "close", "cancel"))
+    permit_entries(core, sends)
     market = Market(core, **market_kwargs)
     core.c.market.recent_candles = market.candles  # type: ignore[method-assign]
     core.c.strategy.config = CONFIG
@@ -157,18 +160,16 @@ async def commands(core: Core) -> list[ExecutionCommand]:
 # ------------------------------------------------------------------------------------------------------ when it stays silent
 
 
-async def test_nothing_is_evaluated_while_the_system_is_off_or_halted(h: Harness) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.OBSERVE)
-    await core.c.autonomy.disarm(AutonomyMode.OFF)
-    assert await evaluated(core, strategy) is None
-    await core.c.autonomy.halt("test", actor="user")
+async def test_nothing_is_evaluated_while_the_system_is_halted(h: Harness) -> None:
+    core, _, strategy = await rig(h, False)
+    await core.c.account_state.halt("test", actor="user")
     assert await evaluated(core, strategy) is None
     assert core.recorder.of(StrategyEvaluationStarted) == []
     assert await core.c.repos.strategy.evaluations_since(core.h.clock.now() - timedelta(days=1)) == []
 
 
 async def test_only_the_active_accounts_watched_symbols_on_the_minute_chart_are_due(h: Harness) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, _, strategy = await rig(h, False)
     other = closed_candle(core).model_copy(update={"account_id": "someone-else"})
     for event in (
         closed_candle(core, "GBPUSDm"),  # S01 v1 watches EURUSD only
@@ -183,7 +184,7 @@ async def test_only_the_active_accounts_watched_symbols_on_the_minute_chart_are_
 
 
 async def test_a_candle_already_evaluated_is_not_evaluated_twice(h: Harness) -> None:
-    core, market, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, market, strategy = await rig(h, False)
     assert await evaluated(core, strategy) is not None
     asked = len(market.requests)
     assert await evaluated(core, strategy) is None
@@ -191,7 +192,7 @@ async def test_a_candle_already_evaluated_is_not_evaluated_twice(h: Harness) -> 
 
 
 async def test_without_a_live_quote_or_a_timeframe_the_cycle_is_skipped_and_nothing_is_recorded(h: Harness) -> None:
-    core, market, strategy = await rig(h, AutonomyMode.OBSERVE, quote=False)
+    core, market, strategy = await rig(h, False, quote=False)
     core.c.market.forget(core.account.id)  # type: ignore[union-attr]
     assert await evaluated(core, strategy) is None  # no spread to read: never guessed
     core.terminal.set_quote(SYMBOL, 0.9984, 0.99848)
@@ -205,9 +206,7 @@ async def test_without_a_live_quote_or_a_timeframe_the_cycle_is_skipped_and_noth
 
 
 async def test_each_stage_where_the_sequence_stops_is_recorded_once_per_candle(h: Harness) -> None:
-    core, _, strategy = await rig(
-        h, AutonomyMode.OBSERVE, htf_d1=list(BEARISH_HTF)
-    )  # H4 bullish, D1 bearish: they disagree
+    core, _, strategy = await rig(h, False, htf_d1=list(BEARISH_HTF))  # H4 bullish, D1 bearish: they disagree
     first = await evaluation(core, strategy)
     assert (first.status, first.stage) == ("blocked", "bias")
     rows = await core.c.repos.strategy.evaluations_since(core.h.clock.now() - timedelta(days=1))
@@ -219,7 +218,7 @@ async def test_each_stage_where_the_sequence_stops_is_recorded_once_per_candle(h
 
 
 async def test_the_preconditions_come_first_and_the_calendar_fails_closed(h: Harness) -> None:
-    core = await make_ready_core(h, top=AutonomyMode.OBSERVE, calendar=False)  # a calendar that never synced
+    core = await make_ready_core(h, calendar=False)  # a calendar that never synced
     market = Market(core)
     core.c.market.recent_candles = market.candles  # type: ignore[method-assign]
     core.c.strategy.config = CONFIG
@@ -234,14 +233,14 @@ async def test_the_preconditions_come_first_and_the_calendar_fails_closed(h: Har
 
 
 async def test_an_active_lockout_stops_the_search_before_it_starts(h: Harness) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, _, strategy = await rig(h, False)
     await core.c.risk.engage_kill_switch(core.account.id)  # type: ignore[union-attr]
     outcome = await evaluation(core, strategy)
     assert (outcome.status, outcome.stage) == ("blocked", "precondition_lockout")
 
 
 async def test_the_trade_limit_of_the_day_is_a_precondition_too(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, _, strategy = await rig(h, False)
     status = core.c.risk.status(core.account.id)  # type: ignore[union-attr]
     assert status is not None
     monkeypatch.setattr(
@@ -255,7 +254,7 @@ async def test_the_trade_limit_of_the_day_is_a_precondition_too(h: Harness, monk
 
 
 async def test_outside_the_killzone_nothing_is_searched(h: Harness) -> None:
-    core, market, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, market, strategy = await rig(h, False)
     shift = timedelta(hours=8)  # 03:59 UTC is 23:59 in New York the evening before
     market.m1 = [c.model_copy(update={"open_time": c.open_time - shift}) for c in market.m1]
     outcome = await evaluation(core, strategy)
@@ -269,7 +268,7 @@ async def test_outside_the_killzone_nothing_is_searched(h: Harness) -> None:
 
 
 async def test_a_complete_setup_is_proposed_and_its_row_is_keyed_by_the_displacement(h: Harness) -> None:
-    core, market, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, market, strategy = await rig(h, False)
     first = await evaluation(core, strategy)
     assert first.status == "proposed" and first.side is not None and first.side.value == "buy"
     assert first.event_at == market.m1[-1].open_time  # the displacement was the last candle
@@ -282,8 +281,8 @@ async def test_a_complete_setup_is_proposed_and_its_row_is_keyed_by_the_displace
     assert [r.status for r in rows] == ["proposed"]  # one real event, one row — not a stream of duplicates
 
 
-async def test_in_observe_the_intent_and_the_refusal_are_recorded_and_nothing_is_sent(h: Harness) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.OBSERVE)
+async def test_when_the_entries_wait_the_intent_and_the_refusal_are_recorded_and_nothing_is_sent(h: Harness) -> None:
+    core, _, strategy = await rig(h, False)
     evaluation = await evaluated(core, strategy)
     assert evaluation is not None
     (created,) = core.recorder.of(TradeIntentCreated)
@@ -294,38 +293,36 @@ async def test_in_observe_the_intent_and_the_refusal_are_recorded_and_nothing_is
     assert [d.approved for d in decisions] == [False] and "autonomy_not_permitting" in decisions[0].reasons
     (rejected,) = core.recorder.of(TradeRejected)
     assert (rejected.stage, rejected.intent_id) == ("risk", intent.intent_id)
-    assert await commands(core) == [] and core.link.lines == []  # OBSERVE sends nothing, and no command is even created
+    assert await commands(core) == [] and core.link.lines == []  # nothing is sent, and no command is even created
 
 
-async def test_in_confirm_an_approved_proposal_waits_for_a_human_as_a_limit_order(h: Harness) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.CONFIRM)
+async def test_in_autonomous_an_approved_proposal_goes_to_the_agent_as_a_limit_order(h: Harness) -> None:
+    core, _, strategy = await rig(h, True)
     await evaluated(core, strategy)
     decisions = await core.c.repos.risk.recent_decisions(core.account.id, 10)  # type: ignore[union-attr]
     assert [d.approved for d in decisions] == [True], decisions[0].reasons
     (command,) = await commands(core)
-    assert (
-        command.state is CommandState.PENDING and command.reject_code is None
-    )  # ADR 0023: the limit order is carried — and waits for the human's confirmation
+    assert command.state is CommandState.SENT and command.reject_code is None  # ADR 0023: the limit order is carried
     assert command.request.order_type.value == "limit" and command.request.price == pytest.approx(price(99.85))
     assert command.request.risk_decision_id == decisions[0].decision_id
     assert command.request.volume == decisions[0].approved_volume
     assert core.recorder.of(TradeRejected) == []
-    assert core.link.lines == []  # nothing is sent before the human confirms
+    assert len(core.link.lines) == 1  # ADR 0044: no human confirmation per order
 
 
 async def test_a_setup_is_handled_once_whatever_the_mode_does_afterwards(h: Harness) -> None:
-    core, market, strategy = await rig(h, AutonomyMode.OBSERVE)
-    await evaluated(core, strategy)  # refused in OBSERVE
-    await core.c.autonomy.arm(AutonomyMode.CONFIRM)  # the human climbs while the same setup is still in the window
+    core, market, strategy = await rig(h, False)
+    await evaluated(core, strategy)  # refused: the entries wait
+    permit_entries(core, True)  # the readiness turns green while the same setup is still in the window
     market.advance()
     await evaluated(core, strategy)
-    assert len(core.recorder.of(TradeIntentCreated)) == 1  # a stale setup is not resurrected by a higher mode
+    assert len(core.recorder.of(TradeIntentCreated)) == 1  # a stale setup is not resurrected when the entries open
     assert await commands(core) == []
     assert len(await core.c.repos.risk.recent_decisions(core.account.id, 10)) == 1  # type: ignore[union-attr]
 
 
 async def test_a_proposal_that_is_too_old_is_a_measurement_not_an_order(h: Harness) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.CONFIRM)
+    core, _, strategy = await rig(h, True)
     core.h.clock.advance(minutes=10)  # the displacement is ten minutes old when the service finally looks at it
     evaluation = await evaluated(core, strategy)
     assert evaluation is not None and evaluation.status == "proposed"
@@ -336,7 +333,7 @@ async def test_a_proposal_that_is_too_old_is_a_measurement_not_an_order(h: Harne
 
 
 async def test_a_failing_feed_is_kept_for_the_readiness_check_not_hidden(h: Harness) -> None:
-    core, market, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, market, strategy = await rig(h, False)
     account = await core.c.accounts.effective(core.account.id)  # type: ignore[union-attr]
     assert strategy.readiness(account).ok is False and "has not evaluated" in strategy.readiness(account).detail
     market.fail = WorkerError("boom", code="exception")
@@ -354,7 +351,7 @@ async def test_a_failing_feed_is_kept_for_the_readiness_check_not_hidden(h: Harn
 async def test_the_strategy_is_not_valid_when_silent_on_an_open_market_or_when_the_account_is_not_the_active_one(
     h: Harness,
 ) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, _, strategy = await rig(h, False)
     account = await core.c.accounts.effective(core.account.id)  # type: ignore[union-attr]
     await evaluated(core, strategy)
     assert strategy.readiness(account).ok is True
@@ -369,7 +366,7 @@ async def test_the_strategy_is_not_valid_when_silent_on_an_open_market_or_when_t
 async def test_an_error_in_a_pending_evaluation_is_counted_by_the_scheduler_not_swallowed(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core, _, strategy = await rig(h, AutonomyMode.OBSERVE)
+    core, _, strategy = await rig(h, False)
 
     async def broken(account_id: str, symbol: str) -> None:
         raise RuntimeError("bug")

@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 
 from tests.support.provider_fixtures import exness_standard
-from trading_os.domain.autonomy.readiness import ReadinessCheck, ReadinessReport
-from trading_os.domain.autonomy.state import AutonomyMode
+from trading_os.domain.account_state.readiness import ReadinessCheck, ReadinessReport
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.execution.agent import AgentProtections, AgentStatus
 from trading_os.domain.providers.identity import identify_account
 from trading_os.services.system_center import SystemCenterService
@@ -127,14 +127,14 @@ class FakeReconciliation:
         return None if self.ago_s is None else NOW - timedelta(seconds=self.ago_s)
 
 
-class FakeAutonomy:
-    def __init__(self, mode: AutonomyMode = AutonomyMode.OFF, ok: bool = True) -> None:
-        self._mode = mode
+class FakeAccountState:
+    def __init__(self, state: AccountState = AccountState.AUTONOMOUS, ok: bool = True) -> None:
+        self._state = state
         self._ok = ok
 
     @property
-    def mode(self) -> AutonomyMode:
-        return self._mode
+    def state(self) -> AccountState:
+        return self._state
 
     async def readiness(self, *, fresh: bool = False) -> ReadinessReport:
         checks = [
@@ -152,7 +152,7 @@ def service(
     accounts: FakeAccounts | None = None,
     providers: FakeProviders | None = None,
     reconciliation: FakeReconciliation | None = None,
-    autonomy: FakeAutonomy | None = None,
+    account_state: FakeAccountState | None = None,
 ) -> SystemCenterService:
     registry = tmp_path / "terminals.json"
     if entries is not None:
@@ -162,7 +162,7 @@ def service(
         accounts=accounts or FakeAccounts(),
         providers=providers or FakeProviders(),
         reconciliation=reconciliation or FakeReconciliation(),
-        autonomy=autonomy or FakeAutonomy(),
+        account_state=account_state or FakeAccountState(),
         clock=ManualClock(NOW),
         core_status=lambda: "ok",
         workers_alive=lambda: 1,
@@ -177,7 +177,7 @@ def service(
 @pytest.mark.asyncio
 async def test_without_a_registry_there_is_no_terminal_and_no_problem(tmp_path: Path) -> None:
     view = await service(tmp_path).snapshot()
-    assert view.terminals == [] and view.registry_problem is None and view.execution_mode == "OFF"
+    assert view.terminals == [] and view.registry_problem is None and view.execution_mode == "AUTONOMOUS"
 
 
 @pytest.mark.asyncio
@@ -229,7 +229,7 @@ async def test_a_connected_agent_with_the_declared_product_is_ready_but_not_auth
     assert item.readiness.verdict == "READY" and item.readiness.red_codes == []
     assert "PRODUCT_UNCONFIRMED" in item.readiness.warning_codes
     authorization = item.readiness.execution_authorization
-    assert not authorization.allowed and {"SYSTEM_MODE_OFF", "AGENT_COMPILED_OBSERVE", "ACCOUNT_NOT_TRADABLE"} <= set(
+    assert not authorization.allowed and {"AGENT_COMPILED_OBSERVE", "ACCOUNT_NOT_TRADABLE"} <= set(
         authorization.reasons
     )
 

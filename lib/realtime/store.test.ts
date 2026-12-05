@@ -3,9 +3,9 @@ import { CockpitStore, EMPTY_COCKPIT_SNAPSHOT } from "./store";
 import {
   T0,
   account,
+  accountLive,
   accountState,
   agent,
-  autonomy,
   command,
   frame,
   health,
@@ -40,7 +40,7 @@ describe("before anything has arrived", () => {
 describe("system.snapshot", () => {
   it("is the whole state: the active account's view comes from it", () => {
     const store = connected({
-      accountStates: { [ID]: accountState({ positions: [position()], commands: [command("c1")] }) },
+      accountStates: { [ID]: accountLive({ positions: [position()], commands: [command("c1")] }) },
     });
     const s = store.getSnapshot();
     expect(s.activeAccountId).toBe(ID);
@@ -49,14 +49,14 @@ describe("system.snapshot", () => {
     expect(s.account?.equity).toBe(10050);
     expect(s.positions.map((p) => p.positionId)).toEqual(["p1"]);
     expect(s.commands.map((c) => c.request.commandId)).toEqual(["c1"]);
-    expect(s.autonomy?.effectiveMode).toBe("OBSERVE");
+    expect(s.accountState?.state).toBe("AUTONOMOUS");
     expect(s.version).toBe("0.1.0");
     expect(s.upcomingReleases).toEqual([]);
   });
 
   it("replaces what was there: a resynchronisation forgets what the core no longer holds", () => {
-    const store = connected({ accountStates: { [ID]: accountState({ positions: [position()] }) } });
-    store.apply(snapshotFrame({ accountStates: { [ID]: accountState({ positions: [] }) } }));
+    const store = connected({ accountStates: { [ID]: accountLive({ positions: [position()] }) } });
+    store.apply(snapshotFrame({ accountStates: { [ID]: accountLive({ positions: [] }) } }));
     expect(store.getSnapshot().positions).toEqual([]);
     store.apply(snapshotFrame({ activeAccountId: null, accountStates: {} }));
     const s = store.getSnapshot();
@@ -68,7 +68,7 @@ describe("system.snapshot", () => {
   it("lists the symbols the core watches for the account", () => {
     const tick = (symbol: string) => ({ symbol, bid: 1, ask: 1.1, last: null, time: T0 });
     const store = connected({
-      accountStates: { [ID]: accountState({ quotes: [tick("EURUSDm"), tick("XAUUSDm")] }) },
+      accountStates: { [ID]: accountLive({ quotes: [tick("EURUSDm"), tick("XAUUSDm")] }) },
     });
     expect(store.getSnapshot().watchlist).toEqual(["EURUSDm", "XAUUSDm"]);
     expect(connected().getSnapshot().watchlist).toEqual([]);
@@ -203,7 +203,7 @@ describe("the execution agent", () => {
   });
 
   it("keeps the latest heartbeat per agent", () => {
-    const store = connected({ accountStates: { [ID]: accountState({ agent: agent() }) } });
+    const store = connected({ accountStates: { [ID]: accountLive({ agent: agent() }) } });
     store.apply(frame("agent.heartbeat", { agentId: "mt5-execution-agent-4242", latencyMs: 12 }, { occurredAt: "2026-10-09T10:00:05Z" }));
     expect(store.getSnapshot().agentPulse).toEqual({ latencyMs: 12, receivedAt: "2026-10-09T10:00:05Z" });
     store.apply(frame("agent.heartbeat", { agentId: "another", latencyMs: 99 }));
@@ -213,7 +213,7 @@ describe("the execution agent", () => {
 
 describe("commands", () => {
   it("shows a created command at once, newest first, once", () => {
-    const store = connected({ accountStates: { [ID]: accountState({ commands: [command("c1")] }) } });
+    const store = connected({ accountStates: { [ID]: accountLive({ commands: [command("c1")] }) } });
     store.apply(frame("execution.command_created", { command: command("c2") }, { accountId: ID }));
     store.apply(frame("execution.command_created", { command: command("c2", { state: "SENT" }) }, { accountId: ID }));
     const commands = store.getSnapshot().commands;
@@ -248,13 +248,13 @@ describe("commands", () => {
 });
 
 describe("the other events", () => {
-  it("asks for the autonomy overview again when the mode moves", () => {
+  it("asks for the account state again when it moves", () => {
     const store = connected();
-    expect(store.apply(frame("autonomy.mode_changed", { previous: "OFF", current: "OBSERVE", reason: "x", leaseUntil: null }))).toEqual([
-      { kind: "refresh-autonomy" },
+    expect(store.apply(frame("account.state_changed", { previous: "AUTONOMOUS", current: "HALTED", reason: "x" }))).toEqual([
+      { kind: "refresh-account-state" },
     ]);
-    store.setAutonomy(autonomy({ effectiveMode: "HALTED" }));
-    expect(store.getSnapshot().autonomy?.effectiveMode).toBe("HALTED");
+    store.setAccountState(accountState({ state: "HALTED" }));
+    expect(store.getSnapshot().accountState?.state).toBe("HALTED");
   });
 
   it("asks for a fresh snapshot when the registry or a connection moves", () => {
@@ -346,7 +346,7 @@ describe("environment", () => {
   it("is the registered account's, so a simulated terminal can never read as live", () => {
     const store = connected({
       accounts: [account({ environment: "SIMULATED" })],
-      accountStates: { [ID]: accountState() },
+      accountStates: { [ID]: accountLive() },
     });
     expect(store.getSnapshot().environment).toBe("SIMULATED");
     const live = connected({ accounts: [account({ environment: "LIVE" })] });

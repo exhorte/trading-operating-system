@@ -1,4 +1,4 @@
-"""Where the sixteen readiness checks get their facts (``domain/autonomy/readiness`` maps them to a verdict).
+"""Where the sixteen readiness checks get their facts (``domain/account_state/readiness`` maps them to a verdict).
 
 Every check answers from what the services *observe now* — an age, a count, a status — and says in one line why it is red.
 None of them is given the benefit of the doubt: a component that has not spoken yet is not healthy, and a check that
@@ -18,8 +18,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
+from trading_os.domain.account_state.readiness import Fact, ReadinessFacts
 from trading_os.domain.accounts.models import Account
-from trading_os.domain.autonomy.readiness import Fact, ReadinessFacts
 from trading_os.domain.execution.commands import CommandState
 from trading_os.domain.system.supervision import Severity
 from trading_os.infrastructure.database.pool import Database

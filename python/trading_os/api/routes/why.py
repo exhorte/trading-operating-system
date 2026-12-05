@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from trading_os.app.dependencies import Core
-from trading_os.domain.autonomy.why import WhyNoTrade
+from trading_os.domain.account_state.why import WhyNoTrade
 
 router = APIRouter(prefix="/api/why-no-trade", tags=["autonomy"])
 

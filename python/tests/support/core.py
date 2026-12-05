@@ -12,11 +12,10 @@ from pydantic import SecretStr
 
 from tests.support.harness import Harness, Recorder
 from tests.unit.services.test_accounts_service import exness
-from trading_os.app.config import Settings, TradingMode
+from trading_os.app.config import Settings
 from trading_os.app.container import Container, build_container
+from trading_os.domain.account_state.readiness import Fact
 from trading_os.domain.accounts.models import Account, Environment
-from trading_os.domain.autonomy.readiness import Fact
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.agent import AgentStatus
 from trading_os.infrastructure.mt5.fake import FakeMt5
 from trading_os.infrastructure.mt5.wire import AgentHeartbeat
@@ -105,7 +104,7 @@ class Core:
 
     # ------------------------------------------------------------------------------------------ building a scenario
     async def add_account(
-        self, *, max_mode: AutonomyMode = AutonomyMode.AUTONOMOUS, configured: bool = True, connect: bool = True,
+        self, *, configured: bool = True, connect: bool = True,
         login: int = 1_000_001, environment: Environment = Environment.DEMO,
     ) -> Account:  # fmt: skip
         created = await self.c.accounts.create(exness(login=login, environment=environment))
@@ -114,12 +113,7 @@ class Core:
         rules = created.rules
         await self.c.accounts.request_rules(
             created.id,
-            rules.model_copy(
-                update={
-                    "execution_profile": rules.execution_profile.model_copy(update={"max_mode": max_mode}),
-                    "risk_profile": rules.risk_profile.model_copy(update={"configured": configured}),
-                }
-            ),
+            rules.model_copy(update={"risk_profile": rules.risk_profile.model_copy(update={"configured": configured})}),
         )  # fmt: skip
         self.h.clock.advance(seconds=1)  # the next rules version never shares an instant with this one
         self.account = await self.c.accounts.effective(created.id)
@@ -169,24 +163,17 @@ class Core:
         await c.strategy.run_pending()
         await c.execution.sweep()
         await c.reconciliation.reconcile_connected()
-        await c.autonomy.tick()
+        await c.account_state.tick()
         await c.supervisor.tick()
 
-    async def climb(self, top: AutonomyMode) -> None:
-        """Walk the autonomy ladder one rung at a time up to ``top`` (the readiness must be green for the automatic rungs)."""
-        order = (
-            AutonomyMode.OBSERVE, AutonomyMode.CONFIRM, AutonomyMode.ARMED, AutonomyMode.AUTONOMOUS,
-        )  # fmt: skip
-        for mode in order:
-            await self.c.autonomy.arm(mode)
-            if mode is top:
-                return
+    async def halt(self, reason: str = "test halt") -> None:
+        """Pull the emergency stop (ADR 0044): the account HALTED, no new entry leaves the core."""
+        await self.c.account_state.halt(reason, actor="test")
 
 
 async def make_core(
     h: Harness,
     *,
-    ceiling: AutonomyMode = AutonomyMode.AUTONOMOUS,
     providers: bool = True,
     settings: dict[str, Any] | None = None,
     credentials: CredentialStore | None = None,
@@ -195,7 +182,7 @@ async def make_core(
     """``calendar=True``: the news calendar has been synced and nothing is near (otherwise it is unknown, as without a FRED key).
     ``providers=False``: no strategy and no exit management are registered — the readiness says so (as it does today)."""
     link = ScriptedLink()
-    options: dict[str, Any] = {"trading_mode": TradingMode(ceiling.value), "market_backfill_bars": 50}
+    options: dict[str, Any] = {"market_backfill_bars": 50}
     options.update(settings or {})
     container = build_container(
         Settings(_env_file=None, **options),
@@ -216,17 +203,18 @@ async def make_core(
 async def make_ready_core(
     h: Harness,
     *,
-    top: AutonomyMode = AutonomyMode.OBSERVE,
+    halted: bool = False,
     credentials: CredentialStore | None = None,
     calendar: bool = False,
     settings: dict[str, Any] | None = None,
 ) -> Core:
-    """A core with a connected account, an agent, a few cycles behind it — and the autonomy ladder climbed to ``top``."""
+    """A core with a connected account, an agent, a few cycles behind it — AUTONOMOUS (ADR 0044), or HALTED when asked."""
     core = await make_core(h, credentials=credentials, calendar=calendar, settings=settings)
     await core.add_account()
     await core.register_agent()
     for _ in range(2):
         core.h.clock.advance(seconds=2)
         await core.cycle()
-    await core.climb(top)
+    if halted:
+        await core.halt()
     return core

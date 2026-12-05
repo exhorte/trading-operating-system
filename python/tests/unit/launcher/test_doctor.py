@@ -254,6 +254,14 @@ class TestTheCoreView:
         assert "OFF" in check.detail
         assert "CORE_EXECUTION_MODE" not in codes(run())
 
+    def test_a_setting_the_core_reads_without_effect_is_a_warning_that_names_it(self) -> None:
+        """ADR 0044 (lot K1): ``TRADING_MODE`` and ``AUTOPILOT_TARGET`` no longer do anything — the trader is told to remove them."""
+        ignored = ("TRADING_MODE=CONFIRM est lu sans effet depuis l'ADR 0044",)
+        check = one(run(obs(core_health=core_health(ignored_settings=ignored))), "CORE_SETTING_IGNORED")
+        assert check.severity is Severity.WARNING and "TRADING_MODE" in check.detail
+        assert "J1" in (check.remedy or "")
+        assert "CORE_SETTING_IGNORED" not in codes(run(obs(core_health=core_health())))
+
 
 class TestMetaTraderIsNotInspectedYet:
     def test_the_report_says_so_instead_of_inventing_a_state(self) -> None:

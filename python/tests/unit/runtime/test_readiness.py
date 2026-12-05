@@ -1,5 +1,5 @@
 """The sixteen readiness checks against a whole core: green when everything is, and — one fault at a time — red on exactly the
-check that owns the fault, with a detail that says why. (The ladder's use of the verdict is tested with the autonomy service.)"""
+check that owns the fault, with a detail that says why. (The use of the verdict is tested with the account state service.)"""
 
 from __future__ import annotations
 
@@ -10,8 +10,7 @@ import pytest
 from tests.support.builders import make_command
 from tests.support.core import AGENT_MAGIC, Core, make_core, make_ready_core
 from tests.support.harness import Harness
-from trading_os.domain.autonomy.readiness import ReadinessReport
-from trading_os.domain.autonomy.state import AutonomyMode
+from trading_os.domain.account_state.readiness import ReadinessReport
 from trading_os.domain.execution.commands import CommandState
 from trading_os.infrastructure.database.pool import Database
 
@@ -24,7 +23,7 @@ async def h(db: Database) -> Harness:
 
 
 async def verdict(core: Core) -> ReadinessReport:
-    return await core.c.autonomy.readiness(fresh=True)
+    return await core.c.account_state.readiness(fresh=True)
 
 
 def detail(report: ReadinessReport, check: str) -> str:
@@ -221,14 +220,11 @@ async def test_with_no_active_account_nothing_but_the_core_and_the_database_can_
     assert all("no active account" in detail(report, c) for c in report.blockers)
 
 
-async def test_arming_an_automatic_rung_names_what_is_wrong(h: Harness) -> None:
-    from trading_os.shared.errors import Forbidden
+async def test_a_red_check_blocks_the_entries_and_names_what_is_wrong_without_changing_the_state(h: Harness) -> None:
+    from trading_os.domain.account_state.state import AccountState
 
-    core = await make_ready_core(h, top=AutonomyMode.CONFIRM)
+    core = await make_ready_core(h)
     core.link.statuses.clear()
-    with pytest.raises(Forbidden) as caught:
-        await core.c.autonomy.arm(AutonomyMode.ARMED)
-    assert caught.value.code == "not_ready" and set(caught.value.details["blockers"]) == {
-        "kill_switch_available",
-        "heartbeat",
-    }
+    report = await verdict(core)
+    assert set(report.blockers) == {"kill_switch_available", "heartbeat"}
+    assert not core.c.account_state.permits_entries() and core.c.account_state.state is AccountState.AUTONOMOUS

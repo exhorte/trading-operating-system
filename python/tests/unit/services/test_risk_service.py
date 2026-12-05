@@ -639,11 +639,11 @@ async def test_a_provider_refusal_is_said_where_the_gates_are_said(h: Harness) -
         "provider:provider_not_identified" in refused and refused["provider:provider_not_identified"].state == "blocked"
     )
     assert status.state is not RiskMode.LOCKED  # a refusal is not a lockout: nothing was lost, something is not known
-    from trading_os.domain.autonomy.state import AutonomyMode
-    from trading_os.domain.autonomy.why import build_why
+    from trading_os.domain.account_state.state import AccountState
+    from trading_os.domain.account_state.why import build_why
 
     why = build_why(
-        account_id=rig.account_id, mode=AutonomyMode.CONFIRM, ceiling=AutonomyMode.CONFIRM, halted_reason=None,
+        account_id=rig.account_id, state=AccountState.AUTONOMOUS, halted_reason=None,
         readiness=None, risk=status, evaluations=[], guardian=None, now=h.clock.now(),
     )  # fmt: skip
     assert any(r.code == "provider:provider_not_identified" and r.blocking for r in why.reasons)

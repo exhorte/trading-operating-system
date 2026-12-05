@@ -6,7 +6,6 @@ accidental ``print(settings)`` or a library echoing a URL cannot leak them.
 
 from __future__ import annotations
 
-from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -21,17 +20,6 @@ from trading_os.shared.logging.redaction import register_secret
 
 # python/trading_os/app/config.py -> repo root (04_code)
 REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
-class TradingMode(StrEnum):
-    """The autonomy ladder (domain/autonomy/state.py owns the transitions). Here it is only the **ceiling**:
-    the system can never run above it. Default OBSERVE: nothing is ever sent anywhere."""
-
-    OFF = "OFF"
-    OBSERVE = "OBSERVE"
-    CONFIRM = "CONFIRM"
-    ARMED = "ARMED"
-    AUTONOMOUS = "AUTONOMOUS"
 
 
 class Settings(BaseSettings):
@@ -57,7 +45,8 @@ class Settings(BaseSettings):
 
     # MT5. False = simulated mode (FakeMt5.demo): no terminal; the worker process still runs, against an in-memory one.
     mt5_enabled: bool = True
-    trading_mode: TradingMode = TradingMode.OBSERVE
+    # The ceiling of the retired ladder (ADR 0044): read without effect, ``doctor`` and the core's log say so. Lot J1 removes it.
+    trading_mode: str | None = None
     active_account_id: str | None = None
     # S02 (ADR 0024): "off" evaluates nothing, "measure" records what it sees and proposes nothing to the Risk Engine, "trade" acts like
     # S01 does. Turning it to "trade" is the user's act, never a default.
@@ -71,10 +60,8 @@ class Settings(BaseSettings):
     # S01's symbols, canonical names separated by commas (ADR 0043): ``EURUSD,BTCUSD``. Empty = S01's own default (EURUSD). A name the core does
     # not know stops it at start: it is never guessed.
     strategy_s01_symbols: str = ""
-    # The pilot (ADR 0043): at start-up it attaches the active account (no password), starts the system and climbs one rung at a time to this
-    # mode as soon as every condition is green — and climbs back after the readiness recovers. OFF = it does nothing (the default). A human who
-    # disarms or halts pauses it until the next start. It never pilots a real-money (LIVE) account.
-    autopilot_target: Literal["OFF", "OBSERVE", "CONFIRM", "ARMED", "AUTONOMOUS"] = "OFF"
+    # The pilot's target of the retired ladder (ADR 0043, 0044): read without effect. The pilot now always attaches and holds a demo account.
+    autopilot_target: str | None = None
 
     # Account Guardian (ADR 0032). OFF by default — a new automatic behaviour, the user's to switch on: the core's resting orders on a symbol whose
     # spread is over the cap he wrote for it (``max_spread_by_symbol``) are cancelled. Positions are never closed for a spread.
@@ -117,14 +104,17 @@ class Settings(BaseSettings):
     # How many M1 bars are read from the terminal when an account connects (about a day: the strategy needs context at once).
     market_backfill_bars: int = Field(default=1500, ge=10, le=20_000)
 
-    @field_validator("trading_mode", mode="before")
-    @classmethod
-    def _paper_is_gone(cls, value: object) -> object:
-        if isinstance(value, str) and value.strip().upper() == "PAPER":
-            raise ValueError(
-                "TRADING_MODE=PAPER n'existe plus (ADR 0041 : plus aucune exécution simulée) — écrivez OBSERVE (aucun ordre) ou CONFIRM"
-            )
-        return value
+    def ignored_settings(self) -> list[str]:
+        """The settings of the retired ladder still written in the environment: read without effect (ADR 0044)."""
+        found = [
+            (name, value)
+            for name, value in (("TRADING_MODE", self.trading_mode), ("AUTOPILOT_TARGET", self.autopilot_target))
+            if value
+        ]
+        return [
+            f"{name}={value} est lu sans effet depuis l'ADR 0044 (un seul état, AUTONOMOUS ou HALTED) : retirez-le du .env"
+            for name, value in found
+        ]
 
     @field_validator("allowed_origins")
     @classmethod

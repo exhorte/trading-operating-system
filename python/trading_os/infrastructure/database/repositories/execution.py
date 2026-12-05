@@ -73,7 +73,7 @@ class ExecutionRepository:
                     request.side.value if request.side else None,
                     command.state.value,
                     command.route.value,
-                    command.mode.value,
+                    command.mode,
                     command.fingerprint,
                     jsonb(request),
                     request.risk_decision_id,

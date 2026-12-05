@@ -3,9 +3,9 @@
 A command is the only way an order exists, and it exists first as a *row*: persisted before anything is sent, identified by the
 caller's ``commandId`` (one id, at most one execution — a replay returns the original). Its fate is the engine's, not the
 route's: a refusal is not an HTTP error but an **outcome** (``rejections`` + a ``REJECTED`` command on record, so the audit
-trail holds what was asked and why it was not done). What the engine accepts depends on the mode the account is really in
-(``GET /state``): in OFF/OBSERVE it is recorded only, in CONFIRM and above it goes to the EA — which, while
-it is compiled in OBSERVE, still executes nothing.
+trail holds what was asked and why it was not done). What the engine accepts depends on the state the account is really in
+(``GET /state``, ADR 0044): HALTED refuses every new order (a person's exit still goes), AUTONOMOUS sends to the EA — which,
+while it is compiled in OBSERVE, still executes nothing.
 
 The reconciliation endpoints are the other half: they compare the database's beliefs with what the broker shows.
 """
@@ -19,7 +19,7 @@ from fastapi import APIRouter, Query, Response
 from trading_os.api.params import AccountQuery, Limit, resolve_account
 from trading_os.api.schemas.execution import CloseAllRequest, CommandRequest, ExecutionState
 from trading_os.app.dependencies import Core
-from trading_os.domain.autonomy.state import route_for
+from trading_os.domain.account_state.state import route_for
 from trading_os.domain.execution.close_all import CONFIRMATION, CloseAllPreview, CloseAllReport
 from trading_os.domain.execution.commands import ExecutionCommand, ExecutionRequest
 from trading_os.domain.positions.reconciliation import ReconciliationReport
@@ -32,17 +32,17 @@ RECENT_COMMANDS = 20
 
 
 @router.get(
-    "/state", response_model=ExecutionState, summary="Mode, route, agent, commands in doubt, last reconciliation"
+    "/state", response_model=ExecutionState, summary="State, route, agent, commands in doubt, last reconciliation"
 )
 async def state(c: Core, account_id: AccountQuery = None) -> ExecutionState:
     account_id = await resolve_account(c, account_id)
     account = await c.accounts.effective(account_id)
-    mode = c.autonomy.effective_mode(account)
+    state = c.account_state.effective(account)
     login = str(account.login)
     return ExecutionState(
         account_id=account_id,
-        mode=mode,
-        route=route_for(mode),
+        state=state,
+        route=route_for(state),
         agent=c.execution.agent_status(login),
         agent_last_heartbeat_at=c.execution.last_heartbeat(login),
         in_doubt=await c.execution.in_doubt(account_id),
@@ -76,7 +76,7 @@ async def command(command_id: str, c: Core) -> ExecutionCommand:
     summary="Submit a command. 201 = recorded (possibly REJECTED, with the reasons); 200 = a replay of an earlier one",
 )  # fmt: skip
 async def submit(body: CommandRequest, c: Core, response: Response) -> ExecutionOutcome:
-    """A human gesture: in CONFIRM mode it is itself the confirmation. An OPEN needs a risk decision that approved this very
+    """A human gesture. An OPEN needs a risk decision that approved this very
     trade (``POST /api/risk/evaluate``) — the engine checks symbol, side, volume and stop against it."""
     outcome = await c.execution.submit(ExecutionRequest.model_validate(body.model_dump()))
     if outcome.replayed:
@@ -86,7 +86,7 @@ async def submit(body: CommandRequest, c: Core, response: Response) -> Execution
 
 @router.post(
     "/commands/{command_id}/confirm", response_model=ExecutionOutcome,
-    summary="Confirm a PENDING command (CONFIRM mode); everything is checked again against the world as it is now",
+    summary="Send a PENDING command (one written before ADR 0044); everything is checked again against the world as it is now",
 )  # fmt: skip
 async def confirm(command_id: str, c: Core) -> ExecutionOutcome:
     return await c.execution.confirm(command_id)
@@ -122,7 +122,7 @@ async def run_reconciliation(c: Core, account_id: AccountQuery = None) -> Reconc
 
 # ------------------------------------------------------------------------------------------------------ close all (ADR 0034)
 # One human gesture, through the path above: each position is an ordinary CLOSE command with a deterministic id, submitted as a
-# human exit — which is what lets it through HALTED, OFF and OBSERVE. There is no second mechanism.
+# human exit — which is what lets it through HALTED. There is no second mechanism.
 
 
 @router.get(

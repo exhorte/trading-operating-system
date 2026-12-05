@@ -14,11 +14,10 @@ import pytest
 from tests.support.builders import make_command, make_intent
 from tests.support.core import AGENT_MAGIC, Core, make_core, make_ready_core
 from tests.support.harness import Harness
-from trading_os.domain.autonomy.state import AutonomyMode
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.events import (
     AccountConnected,
-    AutonomyDisarmed,
-    AutonomyHalted,
+    AccountStateChanged,
     HeartbeatMissed,
     IncidentOpened,
     IncidentResolved,
@@ -31,8 +30,6 @@ from trading_os.infrastructure.mt5.client import ConnectFailed
 from trading_os.shared.errors import Unavailable
 
 pytestmark = pytest.mark.db
-
-M = AutonomyMode
 
 
 @pytest.fixture
@@ -84,7 +81,7 @@ async def test_a_healthy_core_has_no_findings_and_says_so_once(h: Harness) -> No
 async def test_a_database_that_does_not_answer_blocks_entries_and_halts_an_autonomous_core(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.AUTONOMOUS)
+    core = await make_ready_core(h)
     assert core.account is not None
     answering = {"up": False}
 
@@ -95,7 +92,7 @@ async def test_a_database_that_does_not_answer_blocks_entries_and_halts_an_auton
     await step(core)
     assert "database_unavailable" in codes(core)
     assert any("database_unavailable" in reason for reason in core.c.supervisor.degraded_for(core.account.id))
-    assert core.c.autonomy.halted() and core.link.halts, "an autonomous core cannot persist anything: it halts"
+    assert core.c.account_state.halted() and core.link.halts, "an autonomous core cannot persist anything: it halts"
     assert [i.severity for i in core.c.supervisor.open_incidents()] == [Severity.HIGH]
 
     for _ in range(3):  # the fault lasting is not a new incident, nor a new halt
@@ -106,20 +103,21 @@ async def test_a_database_that_does_not_answer_blocks_entries_and_halts_an_auton
     await step(core)
     assert "database_unavailable" not in codes(core) and core.c.supervisor.degraded_for(core.account.id) == []
     assert core.recorder.of(IncidentResolved) and core.c.supervisor.open_incidents() == []
-    assert core.c.autonomy.halted(), "a halt is lifted by a human, never by the fault clearing"
+    assert core.c.account_state.halted(), "a halt is lifted by a human, never by the fault clearing"
 
 
-async def test_a_database_outage_only_blocks_entries_when_nothing_is_automatic(
+async def test_a_database_outage_in_a_halted_core_does_not_halt_it_twice(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h, halted=True)
+    assert len(core.link.halts) == 1
 
     async def ping() -> bool:
         return False
 
     monkeypatch.setattr(h.db, "ping", ping)
     await step(core)
-    assert "database_unavailable" in codes(core) and not core.c.autonomy.halted() and core.link.halts == []
+    assert "database_unavailable" in codes(core) and core.c.account_state.halted() and len(core.link.halts) == 1
 
 
 # ------------------------------------------------------------------------------------------------------ the terminal
@@ -132,7 +130,7 @@ async def test_a_terminal_a_worker_may_not_start_is_named_and_blocks_entries(
     """13 A10 (lot G4): MetaTrader closed, or started by an attach and closed at once — said by name, entries blocked, retried."""
     from trading_os.infrastructure.mt5.client import Mt5Client
 
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
 
     async def refused(self: Mt5Client, **kwargs: Any) -> Any:
@@ -145,11 +143,11 @@ async def test_a_terminal_a_worker_may_not_start_is_named_and_blocks_entries(
     assert code in codes(core) and "mt5_disconnected" not in codes(core)
     assert any(code in reason for reason in core.c.supervisor.degraded_for(core.account.id))
     assert core.c.accounts.last_error_code(core.account.id) == code
-    assert not core.c.autonomy.halted()
+    assert not core.c.account_state.halted()
 
 
 async def test_a_dead_terminal_is_reattached_and_entries_are_blocked_meanwhile(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
     core.terminal.initialized = False  # the terminal crashed: every read fails
     await step(core)
@@ -164,10 +162,10 @@ async def test_a_dead_terminal_is_reattached_and_entries_are_blocked_meanwhile(h
     assert core.c.accounts.is_connected(core.account.id)
 
 
-async def test_a_terminal_that_stays_dead_is_retried_with_a_back_off_then_an_armed_core_is_disarmed(
+async def test_a_terminal_that_stays_dead_is_retried_with_a_back_off_and_blocks_entries_without_halting(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.ARMED)
+    core = await make_ready_core(h)
     assert core.account is not None
     account_id = core.account.id
     attempts = count_calls(monkeypatch, core.c.accounts, "reconnect", h.clock.now)
@@ -188,13 +186,14 @@ async def test_a_terminal_that_stays_dead_is_retried_with_a_back_off_then_an_arm
     gaps = [(b - a).total_seconds() for a, b in pairwise(times)]
     assert gaps[:4] == [5.0, 10.0, 20.0, 40.0], gaps  # doubling, capped at a minute
     assert (times[0] - started).total_seconds() <= 3
-    assert core.c.autonomy.mode is M.OBSERVE, "a fault outliving a minute disarms the automatic modes"
-    assert "mt5_disconnected" in core.c.autonomy.state.last_transition.reason  # type: ignore[union-attr]
-    assert not core.c.autonomy.halted(), "a lost terminal disarms, it does not halt"
+    assert core.c.supervisor.degraded_for(account_id), "a lost terminal blocks the entries (SAFE)"
+    assert core.c.account_state.state is AccountState.AUTONOMOUS, (
+        "…it does not halt: there is no ladder to step down (ADR 0044)"
+    )
 
 
 async def test_an_account_that_dropped_is_retried_but_one_the_user_closed_is_not(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
     await core.c.accounts.mark_lost(core.account.id, "the link broke")
     await core.c.supervisor.tick()
@@ -210,12 +209,12 @@ async def test_an_account_that_dropped_is_retried_but_one_the_user_closed_is_not
 # ------------------------------------------------------------------------------------------------------ the execution agent
 
 
-async def test_a_silent_agent_blocks_entries_and_disarms_an_armed_core_and_is_reported_once(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.ARMED)
+async def test_a_silent_agent_blocks_entries_without_changing_the_state_and_is_reported_once(h: Harness) -> None:
+    core = await make_ready_core(h)
     assert core.account is not None
     await step(core, 20, agent_beats=False)
     assert "agent_heartbeat_stale" in codes(core)
-    assert core.c.autonomy.mode is M.OBSERVE, "an armed core with a mute agent is disarmed"
+    assert core.c.account_state.state is AccountState.AUTONOMOUS, "a mute agent blocks the entries; it changes no state"
     assert core.c.supervisor.degraded_for(core.account.id)
     for _ in range(2):
         await step(core, 5, agent_beats=False)
@@ -224,22 +223,23 @@ async def test_a_silent_agent_blocks_entries_and_disarms_an_armed_core_and_is_re
 
     await step(core)  # the agent speaks again
     assert "agent_heartbeat_stale" not in codes(core) and core.c.supervisor.degraded_for(core.account.id) == []
-    assert core.c.autonomy.mode is M.OBSERVE, "…but a human climbs again"
+    assert core.c.account_state.state is AccountState.AUTONOMOUS and core.link.halts == []
 
 
 async def test_an_agent_is_only_expected_where_orders_go_through_it(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.OBSERVE)
-    core.link.statuses.clear()  # no agent at all: fine in OBSERVE
+    core = await make_ready_core(h, halted=True)
+    assert core.account is not None
+    core.link.statuses.clear()  # no agent at all: fine while HALTED, nothing automatic goes out
     await step(core, 40, agent_beats=False)  # (and long enough for the connection to be past its start-up grace)
     assert "agent_heartbeat_stale" not in codes(core)
-    await core.c.autonomy.arm(M.CONFIRM)
+    await core.c.account_state.resume(core.account.id, actor="user")
     await step(core, agent_beats=False)
-    assert "agent_heartbeat_stale" in codes(core), "CONFIRM sends through the agent: its absence is a fault"
+    assert "agent_heartbeat_stale" in codes(core), "AUTONOMOUS sends through the agent: its absence is a fault"
 
 
 async def test_a_halt_reaches_an_agent_that_connects_after_it(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
-    await core.c.autonomy.halt("test", actor="user")
+    core = await make_ready_core(h)
+    await core.c.account_state.halt("test", actor="user")
     assert len(core.link.halts) == 1
     status = core.link.statuses[core.login]
     core.link.statuses[core.login] = status.model_copy(update={"halted": False})  # a fresh agent: not halted
@@ -251,38 +251,37 @@ async def test_a_halt_reaches_an_agent_that_connects_after_it(h: Harness) -> Non
 
 
 async def test_a_position_nobody_commanded_halts_everything_once(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.AUTONOMOUS)
+    core = await make_ready_core(h)
     assert core.account is not None
     core.terminal.add_position(identifier=999, symbol="EURUSDm", side=0, volume=0.05, price_open=1.1, sl=1.099,
                                magic=AGENT_MAGIC)  # fmt: skip
     await step(core)
     assert "unexpected_position" in codes(core)
-    assert core.c.autonomy.halted() and len(core.link.halts) == 1
+    assert core.c.account_state.halted() and len(core.link.halts) == 1
     assert [i.severity for i in core.c.supervisor.open_incidents()] == [Severity.CRITICAL]
-    assert core.recorder.of(AutonomyHalted)
+    assert [e.current for e in core.recorder.of(AccountStateChanged)][-1] is AccountState.HALTED
 
     for _ in range(3):
         await step(core)
     assert len(core.link.halts) == 1, "the halt is not repeated at every tick"
 
-    await core.c.autonomy.disarm(acknowledge=True)  # the human has looked
-    assert core.c.autonomy.mode is M.OFF
     assert core.c.supervisor.open_incidents(), "the incident stays open while the position is there"
     core.terminal.remove_position(999)
     await step(core)
     await step(core)
     assert "unexpected_position" not in codes(core) and core.c.supervisor.open_incidents() == []
     assert core.recorder.of(IncidentResolved)
+    assert core.c.account_state.halted(), "the halt stays until a person resumes"
 
 
 async def test_a_divergence_is_not_cleared_by_a_run_that_could_not_read(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     core.terminal.add_position(identifier=997, symbol="EURUSDm", side=0, volume=0.05, price_open=1.1, sl=1.099,
                                magic=AGENT_MAGIC)  # fmt: skip
     await step(core)
-    assert "unexpected_position" in codes(core) and core.c.autonomy.halted()
+    assert "unexpected_position" in codes(core) and core.c.account_state.halted()
 
     async def unreadable(*args: object, **kwargs: object) -> list[object]:
         raise Unavailable("database unavailable", code="database_unavailable")
@@ -298,16 +297,16 @@ async def test_a_divergence_is_not_cleared_by_a_run_that_could_not_read(
 
 
 async def test_a_position_opened_by_hand_is_not_an_emergency(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.AUTONOMOUS)
+    core = await make_ready_core(h)
     core.terminal.add_position(identifier=998, symbol="EURUSDm", side=1, volume=0.02, price_open=1.1, magic=0)
     await step(core)
-    assert core.c.supervisor.findings == [] and not core.c.autonomy.halted()
+    assert core.c.supervisor.findings == [] and not core.c.account_state.halted()
 
 
 async def test_a_command_in_doubt_blocks_entries_and_forces_a_reconciliation_no_more_than_every_ten_seconds(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
     command = make_command("cmd-doubt-1", account_id=core.account.id, state=CommandState.UNKNOWN)
     await core.c.repos.execution.insert(command, h.clock.now())
@@ -322,13 +321,13 @@ async def test_a_command_in_doubt_blocks_entries_and_forces_a_reconciliation_no_
     h.clock.advance(seconds=10)
     await core.c.supervisor.tick()
     assert len(calls) == 2
-    assert not core.c.autonomy.halted(), "an unknown order is surfaced and reconciled, not a reason to halt"
+    assert not core.c.account_state.halted(), "an unknown order is surfaced and reconciled, not a reason to halt"
 
 
 async def test_a_reconciliation_that_keeps_failing_halts_once_the_fault_persists(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
 
     async def unreadable(*args: object, **kwargs: object) -> list[object]:
@@ -339,17 +338,17 @@ async def test_a_reconciliation_that_keeps_failing_halts_once_the_fault_persists
         await step(core)
     assert "reconciliation_failed" in codes(core)
     assert core.c.supervisor.degraded_for(core.account.id) == [], "its remedy is to reconcile, not to block entries"
-    assert not core.c.autonomy.halted()
+    assert not core.c.account_state.halted()
     for _ in range(35):
         await step(core)  # 70 s: the fault has outlived its first remedy
-    assert core.c.autonomy.halted(), "a failure that persists is no longer a hiccup"
+    assert core.c.account_state.halted(), "a failure that persists is no longer a hiccup"
 
 
 # ------------------------------------------------------------------------------------------------------ the core itself
 
 
 async def test_a_critical_job_that_keeps_crashing_is_a_critical_error(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
 
     async def bug() -> None:
         raise RuntimeError("a defect")
@@ -361,11 +360,11 @@ async def test_a_critical_job_that_keeps_crashing_is_a_critical_error(h: Harness
     assert "critical_error" not in codes(core), "four failures are a streak, not yet a verdict"
     await core.c.scheduler.run_once("risk-test")
     await core.c.supervisor.tick()
-    assert "critical_error" in codes(core) and core.c.autonomy.halted()
+    assert "critical_error" in codes(core) and core.c.account_state.halted()
 
 
 async def test_a_job_that_stopped_finishing_is_a_stalled_core(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
 
     async def quick() -> None:
@@ -384,7 +383,7 @@ async def test_a_job_that_stopped_finishing_is_a_stalled_core(h: Harness) -> Non
 async def test_incidents_open_once_resolve_when_the_fault_clears_and_survive_a_restart(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     answering = {"up": False}
 
     async def ping() -> bool:
@@ -410,7 +409,7 @@ async def test_incidents_open_once_resolve_when_the_fault_clears_and_survive_a_r
 
 
 async def test_while_the_supervisor_is_in_safe_mode_every_decision_says_so(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
     intent = make_intent(core.account.id)
     healthy = await core.c.risk.review(intent)
@@ -427,7 +426,7 @@ async def test_while_the_supervisor_is_in_safe_mode_every_decision_says_so(h: Ha
 
 
 async def test_the_health_is_announced_when_it_changes_not_at_every_tick(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
     before = len(core.recorder.of(SystemHealthChanged))
     await step(core, 20, agent_beats=False)
     changed = core.recorder.of(SystemHealthChanged)
@@ -439,17 +438,10 @@ async def test_the_health_is_announced_when_it_changes_not_at_every_tick(h: Harn
     assert core.recorder.of(SystemHealthChanged)[-1].status is Severity.OK
 
 
-async def test_a_graceful_disarm_is_recorded_with_the_supervisors_name(h: Harness) -> None:
-    core = await make_ready_core(h, top=M.ARMED)
-    await step(core, 20, agent_beats=False)
-    reasons = [e.reason for e in core.recorder.of(AutonomyDisarmed)]
-    assert any("supervisor" in reason and "agent_heartbeat_stale" in reason for reason in reasons), reasons
-
-
 async def test_a_failing_reconnection_is_logged_and_never_raises_through_the_tick(
     h: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    core = await make_ready_core(h, top=M.CONFIRM)
+    core = await make_ready_core(h)
 
     async def refuse(*args: object, **kwargs: object) -> None:
         raise ConnectFailed("the terminal cannot be started", code="terminal_unavailable")

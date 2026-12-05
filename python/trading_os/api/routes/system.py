@@ -12,8 +12,6 @@ from trading_os.api.params import AccountQuery, resolve_account
 from trading_os.api.schemas.system import (
     AccessView,
     AuditView,
-    AuthorizeAutomaticRequest,
-    AuthorizeAutomaticResult,
     AutopilotView,
     DatabaseView,
     EventRecord,
@@ -28,13 +26,14 @@ from trading_os.api.schemas.system import (
 from trading_os.api.websocket.stream import CockpitStream
 from trading_os.app.container import Container
 from trading_os.app.dependencies import Core
-from trading_os.domain.autonomy.readiness import ReadinessReport
+from trading_os.domain.account_state.readiness import ReadinessReport
 from trading_os.domain.system.center import Mt5TerminalView, SystemCenterView
 from trading_os.domain.system.incidents import Incident
 from trading_os.domain.system.startup import StartupRun, StartupStatus
 from trading_os.domain.telemetry.live_metrics import MAX_WINDOW_MINUTES, LiveMetrics
 from trading_os.infrastructure.mt5.transport import WORKERS
 from trading_os.services.autopilot import AutopilotStatus
+from trading_os.shared.errors import Gone
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 
@@ -86,6 +85,7 @@ def build_health(c: Container, stream: CockpitStream | None) -> SystemHealthView
             cockpit_guarded=c.settings.trading_os_cockpit_token is not None,
             agent_link_guarded=c.settings.trading_os_agent_token is not None,
         ),
+        ignored_settings=c.settings.ignored_settings(),
     )
 
 
@@ -109,14 +109,14 @@ async def status(request: Request, c: Core) -> SystemStatus:
         active_account_id=c.accounts.active_account_id,
         accounts=await c.accounts.accounts(),
         agents=[s for login in c.execution.registered_logins() if (s := c.execution.agent_status(login)) is not None],
-        autonomy=await c.autonomy.overview(),
+        account_state=await c.account_state.overview(),
         health=build_health(c, stream_of(request)),
     )
 
 
-@router.get("/readiness", response_model=ReadinessReport, summary="The sixteen checks before an automatic mode")
+@router.get("/readiness", response_model=ReadinessReport, summary="The sixteen checks the entries wait for (ADR 0044)")
 async def readiness(c: Core, fresh: bool = False) -> ReadinessReport:
-    return await c.autonomy.readiness(fresh=fresh)
+    return await c.account_state.readiness(fresh=fresh)
 
 
 @router.get("/events", response_model=list[EventRecord], summary="The audit trail, newest first")
@@ -175,25 +175,27 @@ async def startup_status(c: Core) -> StartupStatus:
 
 @router.post(
     "/startup", response_model=StartupRun, status_code=202,
-    summary="Start the system: verify, reconcile, climb OFF → OBSERVE (CONFIRM if asked). Never higher; no order is sent",
+    summary="Start the system: verify, attach, reconcile. It climbs nothing (ADR 0044); no order is sent",
 )  # fmt: skip
 async def startup_begin(body: StartRequest, c: Core) -> StartupRun:
     c.autopilot.resume()  # a person starting the system lifts a pause of the pilot (ADR 0043)
-    return await c.startup.begin(body.target, acknowledge_real_account=body.acknowledge_real_account)
+    return await c.startup.begin()
 
 
 @router.post(
-    "/startup/authorize-automatic", response_model=AuthorizeAutomaticResult,
-    summary="Authorise automatic trading: one rung (CONFIRM → ARMED → AUTONOMOUS), every condition green now. A gesture of its own",
+    "/startup/authorize-automatic", status_code=410,
+    summary="Retired (ADR 0044): there is one state, AUTONOMOUS. A real account is resumed through POST /api/accounts/{id}/resume",
 )  # fmt: skip
-async def startup_authorize_automatic(body: AuthorizeAutomaticRequest, c: Core) -> AuthorizeAutomaticResult:
-    mode, plan = await c.startup.authorize_automatic(acknowledge_real_account=body.acknowledge_real_account)
-    return AuthorizeAutomaticResult(mode=mode, plan_mode=plan)
+async def startup_authorize_automatic() -> None:
+    raise Gone(
+        "authorising automatic trading is retired: the account is AUTONOMOUS or HALTED (ADR 0044)", code="gone",
+        details={"replacement": "POST /api/accounts/{accountId}/resume"},
+    )  # fmt: skip
 
 
 @router.get(
     "/autopilot", response_model=AutopilotStatus,
-    summary="The pilot (ADR 0043): its target, whether a person paused it, and the last thing it did. A read",
+    summary="The pilot (ADR 0043, 0044): whether it attaches the account by itself, whether a person paused it, the last thing it did",
 )  # fmt: skip
 async def autopilot_status(c: Core) -> AutopilotStatus:
     return c.autopilot.status()

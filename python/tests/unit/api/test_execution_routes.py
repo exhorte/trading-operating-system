@@ -10,7 +10,6 @@ import pytest
 
 from tests.support.api import Api, create_second, open_api, quoted, review_body
 from tests.support.harness import Harness
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.commands import ExecutionRequest
 
 pytestmark = pytest.mark.db
@@ -45,7 +44,7 @@ async def test_the_state_says_what_the_account_is_really_in_and_what_the_agent_i
     account = api.core.account
     assert account is not None
     body = (await api.get("/api/execution/state")).json()
-    assert body["accountId"] == account.id and body["mode"] == "OBSERVE" and body["route"] == "none"
+    assert body["accountId"] == account.id and body["state"] == "AUTONOMOUS" and body["route"] == "automatic"
     assert body["agent"]["agentId"] == "mt5-execution-agent-7001" and body["agentLastHeartbeatAt"] is not None
     assert body["inDoubt"] == [] and body["recent"] == []
     assert body["reconciliation"]["readable"] is True  # the cycles behind the rig ran one
@@ -107,9 +106,9 @@ async def test_an_unknown_command_is_not_found_whatever_is_done_to_it(api: Api) 
 # ------------------------------------------------------------------------------------------------------ the routes
 
 
-async def test_observe_refuses_the_order_with_a_code_sends_nothing_and_a_replay_is_the_same_command(h: Harness) -> None:
-    async with open_api(h, top=AutonomyMode.OBSERVE) as api:
-        # In OBSERVE the Risk Engine itself approves nothing (autonomy_not_permitting), so there is no decision to hand in: the order is a bare one
+async def test_halted_refuses_the_order_with_a_code_sends_nothing_and_a_replay_is_the_same_command(h: Harness) -> None:
+    async with open_api(h, halted=True) as api:
+        # HALTED: the Risk Engine itself approves nothing, so there is no decision to hand in: the order is a bare one
         account = api.core.account
         assert account is not None
         body = {
@@ -124,9 +123,9 @@ async def test_observe_refuses_the_order_with_a_code_sends_nothing_and_a_replay_
         )  # ADR 0041: refused, never recorded as « simulated »
         command = outcome["command"]
         assert command["state"] == "REJECTED" and command["rejectCode"] == "MODE_NOT_PERMITTING"
-        assert command["route"] == "none" and command["mode"] == "OBSERVE"
+        assert command["route"] == "none" and command["mode"] == "HALTED"
         assert command["averagePrice"] is None and command["filledVolume"] is None  # nothing was filled, anywhere
-        assert api.core.link.lines == []  # OBSERVE never reaches an agent, let alone a broker
+        assert api.core.link.lines == []  # HALTED never reaches an agent, let alone a broker
 
         again = await api.post("/api/execution/commands", body)  # the same commandId and content: the original
         assert again.status_code == 200 and again.json()["replayed"] is True
@@ -139,7 +138,7 @@ async def test_observe_refuses_the_order_with_a_code_sends_nothing_and_a_replay_
 
 
 async def test_a_command_cannot_exceed_what_the_risk_engine_approved(h: Harness) -> None:
-    async with open_api(h, top=AutonomyMode.CONFIRM) as api:
+    async with open_api(h) as api:
         decision = await approved(api)
         too_big = open_command(decision, "cmd-big", volume=decision["approvedVolume"] * 2)
         wrong_way = open_command(decision, "cmd-way", side="sell")
@@ -151,15 +150,15 @@ async def test_a_command_cannot_exceed_what_the_risk_engine_approved(h: Harness)
 
 
 async def test_a_halted_system_refuses_every_command(h: Harness) -> None:
-    async with open_api(h, top=AutonomyMode.CONFIRM) as api:
+    async with open_api(h) as api:
         decision = await approved(api)
-        await api.post("/api/autonomy/halt", {})
+        await api.post(f"/api/accounts/{api.core.account.id}/halt", {})  # type: ignore[union-attr]
         outcome = (await api.post("/api/execution/commands", open_command(decision))).json()
         assert outcome["command"]["state"] == "REJECTED" and "HALTED" in codes(outcome)
 
 
-async def test_in_confirm_a_human_gesture_is_the_confirmation_and_the_command_goes_to_the_agent(h: Harness) -> None:
-    async with open_api(h, top=AutonomyMode.CONFIRM) as api:
+async def test_a_human_gesture_is_the_confirmation_and_the_command_goes_to_the_agent(h: Harness) -> None:
+    async with open_api(h) as api:
         decision = await approved(api)
         response = await api.post("/api/execution/commands", open_command(decision))
         command = response.json()["command"]
@@ -170,14 +169,14 @@ async def test_in_confirm_a_human_gesture_is_the_confirmation_and_the_command_go
         in_doubt = (await api.get("/api/execution/commands", inDoubt="true")).json()
         assert [c["request"]["commandId"] for c in in_doubt] == ["cmd-api-1"]
         state = (await api.get("/api/execution/state")).json()
-        assert state["route"] == "confirm" and [c["request"]["commandId"] for c in state["inDoubt"]] == ["cmd-api-1"]
+        assert state["route"] == "automatic" and [c["request"]["commandId"] for c in state["inDoubt"]] == ["cmd-api-1"]
 
         late = await api.post("/api/execution/commands/cmd-api-1/cancel")  # already sent: it can no longer be withdrawn
         assert late.status_code == 409 and late.json()["code"] == "not_cancellable"
 
 
 async def test_an_unreachable_agent_means_nothing_was_sent_and_the_command_says_so(h: Harness) -> None:
-    async with open_api(h, top=AutonomyMode.CONFIRM) as api:
+    async with open_api(h) as api:
         decision = await approved(api)
         api.core.link.deliver = False  # the socket write fails
         outcome = (await api.post("/api/execution/commands", open_command(decision))).json()
@@ -185,14 +184,25 @@ async def test_an_unreachable_agent_means_nothing_was_sent_and_the_command_says_
         assert api.core.link.lines == []  # failed before sending, not in doubt: it is safe to ask again with a new id
 
 
-async def test_a_pending_command_is_confirmed_or_withdrawn_by_a_person(h: Harness) -> None:
-    async with open_api(h, top=AutonomyMode.CONFIRM) as api:
+async def test_a_legacy_pending_command_is_confirmed_or_withdrawn_by_a_person(h: Harness) -> None:
+    async with open_api(h) as api:
+        # ADR 0044: nothing waits for a confirmation any more — but a command written PENDING before it still can be settled
+        from datetime import timedelta
+
+        from trading_os.domain.account_state.state import ExecutionRoute
+        from trading_os.domain.execution.commands import CommandState, ExecutionCommand
+        from trading_os.domain.execution.idempotency import request_fingerprint
+
         waiting = []
         for index in (1, 2):
             decision = await approved(api)
             request = ExecutionRequest.model_validate(open_command(decision, f"cmd-auto-{index}"))
-            outcome = await api.core.c.execution.submit(request, automatic=True)  # the strategy pipeline's way in
-            assert outcome.awaiting_confirmation
+            now = api.core.h.clock.now()
+            legacy = ExecutionCommand(
+                request=request, fingerprint=request_fingerprint(request), state=CommandState.PENDING,
+                route=ExecutionRoute.CONFIRM, mode="CONFIRM", created_at=now, expires_at=now + timedelta(seconds=60),
+            )  # fmt: skip
+            assert await api.core.h.repos.execution.insert(legacy, now)
             waiting.append(request.command_id)
         assert api.core.link.lines == []  # nothing is sent until a person says so
 

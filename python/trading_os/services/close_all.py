@@ -21,9 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.accounts.models import Account, Environment
-from trading_os.domain.autonomy.plan_modes import plan_mode
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.events import CloseAllRequested
 from trading_os.domain.execution.agent import AgentStatus
 from trading_os.domain.execution.close_all import (
@@ -80,7 +79,7 @@ class CloseAllService:
         positions: PositionService,
         execution: ExecutionService,
         reconciliation: ReconciliationService,
-        effective_mode: Callable[[Account], AutonomyMode],
+        effective_state: Callable[[Account], AccountState],
         repos: Repositories,
         events: EventDispatcher,
         clock: Clock,
@@ -89,7 +88,7 @@ class CloseAllService:
         self._positions = positions
         self._execution = execution
         self._reconciliation = reconciliation
-        self._effective_mode = effective_mode
+        self._effective_state = effective_state
         self._repos = repos
         self._events = events
         self._clock = clock
@@ -112,15 +111,14 @@ class CloseAllService:
         orders = [self._order_view(o, agent_magic) for o in self._positions.orders(account_id)]
         figures = self._positions.snapshot(account_id)
         blockers, warnings = await self._conditions(account, connected, status, orders, positions, fresh)
-        mode = self._effective_mode(account)
+        state = self._effective_state(account)
         return CloseAllPreview(
             batch_id=new_batch_id(),
             generated_at=self._clock.now(),
             account=CloseAllAccount(
                 account_id=account.id, name=account.name, provider=account.provider.value,
                 environment=account.environment, login_masked=mask_login(account.login), server=account.server,
-                currency=account.currency, connected=connected, mode=mode,
-                plan_mode=plan_mode(mode, account.environment), agent_connected=status is not None,
+                currency=account.currency, connected=connected, state=state, agent_connected=status is not None,
                 agent_magic=agent_magic, balance=figures.balance if figures else None,
                 equity=figures.equity if figures else None,
             ),

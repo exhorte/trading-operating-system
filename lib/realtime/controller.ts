@@ -112,8 +112,8 @@ export class CockpitController {
         case "refresh-commands":
           this.later(`commands:${effect.accountId}`, () => this.refreshCommands(effect.accountId));
           break;
-        case "refresh-autonomy":
-          this.later("autonomy", () => this.refreshAutonomy());
+        case "refresh-account-state":
+          this.later("account-state", () => this.refreshAccountState());
           break;
       }
     }
@@ -138,7 +138,11 @@ export class CockpitController {
     this.store.setCommands(accountId, commands);
   }
 
-  private async refreshAutonomy(): Promise<void> {
-    this.store.setAutonomy(await this.call("autonomy_state"));
+  private async refreshAccountState(): Promise<void> {
+    const accountId = this.store.getSnapshot().activeAccountId;
+    if (accountId === null) {
+      return; // no active account: the next snapshot says so
+    }
+    this.store.setAccountState(await this.call("account_state_state", { path: { account_id: accountId } }));
   }
 }

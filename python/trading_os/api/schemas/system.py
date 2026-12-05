@@ -5,11 +5,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from pydantic import Field
+
 from trading_os.api.schemas.common import StrictRequest
+from trading_os.domain.account_state.overview import AccountStateOverview
 from trading_os.domain.accounts.models import Account
-from trading_os.domain.autonomy.overview import AutonomyOverview
-from trading_os.domain.autonomy.plan_modes import PlanMode
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.agent import AgentStatus
 from trading_os.domain.primitives import DomainModel
 from trading_os.domain.system.supervision import Finding, Severity
@@ -94,6 +94,8 @@ class SystemHealthView(DomainModel):
     jobs: list[JobView]
     findings: list[Finding]
     access: AccessView
+    # Settings read without effect, by name and value only — never a secret (ADR 0044: TRADING_MODE, AUTOPILOT_TARGET). ``doctor`` warns.
+    ignored_settings: list[str] = Field(default_factory=list)
 
 
 class SystemStatus(DomainModel):
@@ -102,7 +104,7 @@ class SystemStatus(DomainModel):
     active_account_id: str | None = None
     accounts: list[Account]
     agents: list[AgentStatus]
-    autonomy: AutonomyOverview
+    account_state: AccountStateOverview
     health: SystemHealthView
 
 
@@ -116,19 +118,8 @@ class EventRecord(DomainModel):
 
 
 class StartRequest(StrictRequest):
-    """« Démarrer le système » (ADR 0034). Starting climbs to ``target`` (OBSERVE by default; CONFIRM when asked) and never
-    higher; a real account needs ``acknowledgeRealAccount`` to start up to CONFIRM."""
+    """« Démarrer le système » (ADR 0034): verify, attach, reconcile. Since ADR 0044 it climbs nothing: ``target`` and
+    ``acknowledgeRealAccount`` are read without effect (a real account is resumed through ``/api/accounts/{id}/resume``)."""
 
-    target: AutonomyMode = AutonomyMode.OBSERVE
-    acknowledge_real_account: bool = False
-
-
-class AuthorizeAutomaticRequest(StrictRequest):
-    """« Autoriser le trading automatique »: a separate gesture from starting, one rung, with every condition green at that instant."""
-
-    acknowledge_real_account: bool = False
-
-
-class AuthorizeAutomaticResult(DomainModel):
-    mode: AutonomyMode
-    plan_mode: PlanMode
+    target: str | None = Field(default=None, description="read without effect since ADR 0044")
+    acknowledge_real_account: bool = Field(default=False, description="read without effect since ADR 0044")

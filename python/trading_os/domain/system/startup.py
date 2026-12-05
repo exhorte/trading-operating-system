@@ -3,9 +3,8 @@
 Three things are kept apart on purpose:
 
 * **A — the application** (core, database, cockpit) is up: it authorises no order;
-* **B — the trading system** is started: engines verified, the broker reconciled, the autonomy ladder climbed to OBSERVE (or, if
-  asked, CONFIRM) — never higher;
-* **C — automatic trading** is authorised: a separate gesture, one rung at a time, with the readiness green *then*.
+* **B — the trading system** is started: engines verified, the account attached, the broker reconciled;
+* **C — the entries** are permitted: the account is AUTONOMOUS (ADR 0044) and every condition of § 2.2 holds *now*.
 
 This module is models only: the service that gathers the facts is ``services/startup.py``.
 """
@@ -18,15 +17,11 @@ from typing import Literal
 
 from pydantic import Field
 
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.accounts.models import Environment
-from trading_os.domain.autonomy.plan_modes import ModeRights, PlanMode
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.primitives import DomainModel
 
 REAL_ACCOUNT_BANNER = "COMPTE RÉEL — LES ORDRES PEUVENT ENTRAÎNER UNE PERTE FINANCIÈRE"
-
-# What « start » may climb to. Everything above is the separate « authorise automatic trading » gesture.
-START_TARGETS = (AutonomyMode.OBSERVE, AutonomyMode.CONFIRM)
 
 
 class StartupStageState(StrEnum):
@@ -60,19 +55,18 @@ class EntryCheck(DomainModel):
 
 class StartupRunState(StrEnum):
     RUNNING = "RUNNING"
-    DONE = "DONE"  # reached the mode that was asked for
-    PARTIAL = "PARTIAL"  # started, but stopped below the asked mode (a check was red): see ``message``
-    BLOCKED = "BLOCKED"  # could not start: the system is still OFF
+    DONE = "DONE"  # verified, attached, reconciled, every condition green
+    PARTIAL = "PARTIAL"  # started, but a condition of § 2.2 is red: the entries wait for it (see ``message``)
+    BLOCKED = "BLOCKED"  # could not start: no database, no account, no terminal, or the system is HALTED
 
 
 class StartupRun(DomainModel):
     run_id: str
     state: StartupRunState
-    target_mode: AutonomyMode
     started_at: datetime
     finished_at: datetime | None = None
     current_stage: str | None = None
-    reached_mode: AutonomyMode | None = None
+    account_state: AccountState | None = None  # the account's state when the run finished
     message: str = ""
     blocked_on: list[str] = Field(default_factory=list)  # stage ids or check ids that stopped it
 
@@ -98,7 +92,6 @@ class AccountPanel(DomainModel):
     trading_enabled: bool  # the user's « Enable / Disable Trading » switch
     agent_connected: bool = False
     agent_tradable: bool | None = None
-    ceiling: AutonomyMode  # the highest rung this account may reach (the user raises it, per account)
 
 
 class StartupStatus(DomainModel):
@@ -108,21 +101,13 @@ class StartupStatus(DomainModel):
     checks: list[EntryCheck]
     checks_green: bool  # every condition of § 2.2 holds
     blockers: list[str]  # the ids of the checks that do not
-    mode: AutonomyMode
-    plan_mode: PlanMode
-    rights: ModeRights
-    ladder: list[ModeRights]
-    ceiling: AutonomyMode
+    state: AccountState  # AUTONOMOUS or HALTED (ADR 0044)
     halted: bool
     halted_reason: str | None = None
-    entries_authorized: (
-        bool  # the system may take a position right now: a mode that sends orders, and every check green
-    )
+    entries_authorized: bool  # the system may take a position right now: AUTONOMOUS, and every check green
     entries_reason: str  # why, in one line
     real_account: bool
     real_account_banner: str | None = None
     account: AccountPanel | None = None
     can_start: bool
-    next_automatic_mode: AutonomyMode | None = None  # the rung « authorise automatic trading » would climb to, if any
-    can_authorize_automatic: bool = False
-    authorize_blockers: list[str] = Field(default_factory=list)
+    can_resume: bool = False  # HALTED, and a person may lift it (POST /api/accounts/{id}/resume, with the passphrase)

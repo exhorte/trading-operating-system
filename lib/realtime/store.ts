@@ -9,7 +9,7 @@
  *
  * Two kinds of events:
  *   - **self-contained** ones are applied here (a position list, a risk status, a calendar);
- *   - the others only say *something changed* (a command moved, the autonomy mode moved, an account was connected). Patching the
+ *   - the others only say *something changed* (a command moved, the account's state moved, an account was connected). Patching the
  *     state they describe would copy the core's logic into the browser, so the store hands back an *effect* — "read it again",
  *     "ask for a fresh snapshot" — and the controller (`controller.ts`) does the reading.
  *
@@ -20,9 +20,9 @@
 import type {
   Account,
   AccountSnapshot,
-  AccountState,
+  AccountLiveState,
+  AccountStateOverview,
   AgentStatus,
-  AutonomyOverview,
   CalendarSnapshot,
   CockpitEvent,
   Environment,
@@ -67,7 +67,8 @@ export interface CockpitSnapshot {
   // ---- the core
   version: string | null;
   health: HealthDigest | null;
-  autonomy: AutonomyOverview | null;
+  /** AUTONOMOUS or HALTED (ADR 0044), and why the entries wait. */
+  accountState: AccountStateOverview | null;
   /** The registry: every account, with its connection status. */
   accounts: Account[];
   activeAccountId: string | null;
@@ -101,18 +102,18 @@ export interface CockpitSnapshot {
 export type Effect =
   | { kind: "resync" }
   | { kind: "refresh-commands"; accountId: string }
-  | { kind: "refresh-autonomy" };
+  | { kind: "refresh-account-state" };
 
 interface Core {
   link: LinkState;
   linkIssue: string | null;
   version: string | null;
   health: HealthDigest | null;
-  autonomy: AutonomyOverview | null;
+  accountState: AccountStateOverview | null;
   accounts: Account[];
   activeAccountId: string | null;
   calendar: CalendarSnapshot | null;
-  states: Record<string, AccountState>;
+  states: Record<string, AccountLiveState>;
   pulses: Record<string, AgentPulse>;
   violations: LockoutViolation[];
   candleClosedAt: Record<string, string>;
@@ -123,7 +124,7 @@ const EMPTY_CORE: Core = {
   linkIssue: null,
   version: null,
   health: null,
-  autonomy: null,
+  accountState: null,
   accounts: [],
   activeAccountId: null,
   calendar: null,
@@ -165,7 +166,7 @@ export function derive(core: Core): CockpitSnapshot {
     connectionIssue: core.linkIssue,
     version: core.version,
     health: core.health,
-    autonomy: core.autonomy,
+    accountState: core.accountState,
     accounts: core.accounts,
     activeAccountId: id,
     upcomingReleases: core.calendar === null ? null : core.calendar.releases,
@@ -201,7 +202,7 @@ interface Reduction {
 
 const same = (core: Core): Reduction => ({ core, effects: [] });
 
-function inState(core: Core, accountId: string | null, patch: Partial<AccountState>): Reduction {
+function inState(core: Core, accountId: string | null, patch: Partial<AccountLiveState>): Reduction {
   // An event for an account the snapshot did not list (connected a moment ago): the fresh snapshot will carry it.
   const known = accountId === null ? undefined : core.states[accountId];
   if (accountId === null || known === undefined) {
@@ -224,7 +225,7 @@ function reduce(core: Core, frame: CockpitEvent): Reduction {
         version: snapshot.version,
         accounts: snapshot.accounts,
         activeAccountId: snapshot.activeAccountId,
-        autonomy: snapshot.autonomy,
+        accountState: snapshot.accountState,
         health: snapshot.health,
         calendar: snapshot.calendar,
         states: snapshot.accountStates,
@@ -281,12 +282,9 @@ function reduce(core: Core, frame: CockpitEvent): Reduction {
       return frame.accountId === null
         ? same(core)
         : { core, effects: [{ kind: "refresh-commands", accountId: frame.accountId }] };
-    case "autonomy.armed":
-    case "autonomy.disarmed":
-    case "autonomy.halted":
-    case "autonomy.mode_changed":
+    case "account.state_changed":
     case "autonomy.readiness_changed":
-      return { core, effects: [{ kind: "refresh-autonomy" }] };
+      return { core, effects: [{ kind: "refresh-account-state" }] };
     // The registry and the connections: the snapshot is the authority on who is connected and active, so ask for it.
     case "account.created":
     case "account.updated":
@@ -356,8 +354,8 @@ export class CockpitStore {
     this.commit(inState(this.core, accountId, { commands: commands.slice(0, MAX_FEED_LENGTH) }).core);
   }
 
-  setAutonomy(autonomy: AutonomyOverview): void {
-    this.commit({ ...this.core, autonomy });
+  setAccountState(accountState: AccountStateOverview): void {
+    this.commit({ ...this.core, accountState });
   }
 
   /** T02c: local only — the fact itself is already in the journal; this clears the live notice from this tab. */

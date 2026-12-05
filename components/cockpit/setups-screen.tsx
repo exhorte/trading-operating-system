@@ -101,8 +101,8 @@ const RECONCILIATION_COLUMNS: Column<AgreementRow>[] = [
  * The page owns both fetches so the dark panel can count what the lists show.
  */
 export function SetupsScreen() {
-  const { activeAccountId: accountId, autonomy } = useCockpit();
-  const mode = autonomy?.effectiveMode ?? "OBSERVE";
+  const { activeAccountId: accountId, accountState } = useCockpit();
+  const mode = accountState?.state ?? "HALTED";
 
   // The last 24 h of evaluations (the list), and the week the agreement is measured over: one window each, re-read when S01
   // evaluates a candle and on a slow clock, so a screen left open does not go stale. The windows start on the hour, so that
@@ -162,13 +162,13 @@ export function SetupsScreen() {
               icon={FlaskConical}
               value={proposals ? String(proposals.length) : "—"}
               label="évaluations de S01"
-              aside={<span className="text-xs text-panel-muted">dernières 24 h · mode {mode}</span>}
+              aside={<span className="text-xs text-panel-muted">dernières 24 h · {mode}</span>}
             />
             <MetricPanel>
               <MetricPanelItem
                 label="Propositions"
                 value={proposals ? String(proposed) : "—"}
-                hint={mode === "OBSERVE" ? "S01 en OBSERVE : rien n'est exécuté" : `mode ${mode} : le moteur de risque tranche`}
+                hint={mode === "HALTED" ? "HALTED : rien n'est exécuté" : "AUTONOMOUS : le moteur de risque tranche"}
                 icon={CircleCheck}
               />
               <MetricPanelItem
@@ -200,7 +200,7 @@ export function SetupsScreen() {
       <section className="flex flex-col gap-4">
         <SectionHeading
           title={`S01 — Propositions (${mode})`}
-          subtitle={mode === "OBSERVE" ? "dernières 24 h, aucune exécution" : "dernières 24 h"}
+          subtitle={mode === "HALTED" ? "dernières 24 h, aucune exécution" : "dernières 24 h"}
           icon={FlaskConical}
         />
         {proposalsError ? (

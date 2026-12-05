@@ -72,6 +72,13 @@ class SizingError(TradingOsError):
     http_status = 422
 
 
+class Gone(TradingOsError):
+    """A route that was retired: the answer names what replaced it (``details.replacement``)."""
+
+    code = "gone"
+    http_status = 410
+
+
 class IllegalTransition(TradingOsError):
     """A state machine was asked for a transition its table does not contain."""
 

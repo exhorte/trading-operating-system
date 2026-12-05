@@ -13,8 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from trading_os.domain.autonomy.readiness import ReadinessReport
-from trading_os.domain.autonomy.state import AutonomyMode
+from trading_os.domain.account_state.readiness import ReadinessReport
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.execution.agent import AgentStatus
 from trading_os.domain.execution.commands import ExecutionCommand
 from trading_os.domain.providers.identity import AccountIdentification, SignalKind
@@ -53,9 +53,9 @@ class ReconciliationPort(Protocol):
     def last_success_at(self, account_id: str) -> datetime | None: ...
 
 
-class AutonomyPort(Protocol):
+class AccountStatePort(Protocol):
     @property
-    def mode(self) -> AutonomyMode: ...
+    def state(self) -> AccountState: ...
     async def readiness(self, *, fresh: bool = False) -> ReadinessReport: ...
 
 
@@ -67,7 +67,7 @@ class SystemCenterService:
         accounts: AccountsPort,
         providers: IdentityPort,
         reconciliation: ReconciliationPort,
-        autonomy: AutonomyPort,
+        account_state: AccountStatePort,
         clock: Clock,
         core_status: Callable[[], str],
         workers_alive: Callable[[], int],
@@ -78,7 +78,7 @@ class SystemCenterService:
         self._accounts = accounts
         self._providers = providers
         self._reconciliation = reconciliation
-        self._autonomy = autonomy
+        self._account_state = account_state
         self._clock = clock
         self._core_status = core_status
         self._workers_alive = workers_alive
@@ -94,7 +94,7 @@ class SystemCenterService:
         return SystemCenterView(
             observed_at=now,
             core_status=self._core_status(),
-            execution_mode=self._autonomy.mode.value,
+            execution_mode=self._account_state.state.value,
             agents_connected=len(logins),
             mt5_workers_alive=self._workers_alive(),
             terminals=terminals,
@@ -128,7 +128,7 @@ class SystemCenterService:
         account_id = declared.account_id
         connected = self._accounts.is_connected(account_id) if account_id else None
         identification = await self._identification(account_id) if account_id and connected else None
-        report = await self._autonomy.readiness(fresh=False)
+        report = await self._account_state.readiness(fresh=False)
         checks: dict[str, bool | None] = {item.check_id: item.ok for item in report.checks}
         login = declared.expected_login
         beat = self._execution.last_heartbeat(login) if login else None
@@ -149,7 +149,7 @@ class SystemCenterService:
                 "no_critical_incident": checks.get("no_critical_incident"),
                 "account_limits_configured": checks.get("account_limits_configured"),
             },
-            execution_mode=self._autonomy.mode.value,
+            execution_mode=self._account_state.state.value,
             broker_product=identification.broker_product.value if identification else None,
             product_observed=_product_observed(identification),
             identification_blockers=tuple(item.value for item in identification.blockers) if identification else (),

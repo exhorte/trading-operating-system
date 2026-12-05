@@ -7,7 +7,7 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
+from trading_os.domain.account_state.state import ExecutionRoute
 from trading_os.domain.primitives import AccountId, DomainModel, Side, SymbolCode
 from trading_os.domain.strategy.intent import OrderKind
 
@@ -67,7 +67,7 @@ class ExecutionCommand(DomainModel):
     fingerprint: str
     state: CommandState
     route: ExecutionRoute
-    mode: AutonomyMode  # autonomy mode at creation (audit)
+    mode: str  # the account's state at creation (audit): AUTONOMOUS or HALTED — a mode of the old ladder in older commands
     created_at: datetime
     expires_at: datetime
     sent_at: datetime | None = None

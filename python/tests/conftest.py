@@ -28,6 +28,7 @@ def _isolate_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             "DATABASE_URL",
             "FRED_API_KEY",
             "TRADING_MODE",
+            "AUTOPILOT_TARGET",
             "ACTIVE_ACCOUNT_ID",
             "CREDENTIAL_STORE",
             "MT5_ENABLED",

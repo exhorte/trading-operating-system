@@ -16,9 +16,8 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.accounts.models import Environment
-from trading_os.domain.autonomy.plan_modes import PlanMode
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.commands import CommandState, ExecutionCommand
 from trading_os.domain.execution.reasons import RejectCode
 from trading_os.domain.primitives import AccountId, DomainModel, Side
@@ -66,8 +65,7 @@ class CloseAllAccount(DomainModel):
     server: str
     currency: str
     connected: bool
-    mode: AutonomyMode  # what the account is really in; a close works in every one of them
-    plan_mode: PlanMode  # the same, in the plan's words (OFF, OBSERVE… LIVE_AUTO, HALTED)
+    state: AccountState  # what the account is really in; a close works in both (ADR 0033)
     agent_connected: bool
     agent_magic: int | None = None
     balance: float | None = None

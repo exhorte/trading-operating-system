@@ -1,7 +1,7 @@
 """The supervisor (mission § 26): every couple of seconds it looks at every part of the core, turns what it sees into
 *findings*, and applies the remedy the policy table (``domain/system/supervision``) assigns to each.
 
-    collect ─▶ findings ─▶ actions_for(finding, autonomy mode) ─▶ SAFE · RECONNECT · RECONCILE · DISARM · HALT
+    collect ─▶ findings ─▶ actions_for(finding, account state) ─▶ SAFE · RECONNECT · RECONCILE · HALT
                     └─▶ incidents (opened while a fault lasts, resolved when it clears)  └─▶ SystemHealthChanged
 
 What each action means here:
@@ -11,12 +11,11 @@ What each action means here:
 * **RECONNECT** — bring the terminal back: re-attach the account with a back-off (5 s, doubling, capped at a minute). The
   accounts the user connected are *wanted* until the user disconnects them: a lost link is retried, not forgotten.
 * **RECONCILE** — compare with the broker now (throttled).
-* **DISARM** — drop the automatic modes to OBSERVE; a human climbs again.
-* **HALT** — autonomy HALTED, the execution agents told, an incident open; leaving it takes a human. Done once per
+* **HALT** — the account HALTED, the execution agents told, an incident open; leaving it takes a human. Done once per
   transition (and re-told to an agent that connects while halted), not on every tick.
 
-A fault is *persisting* once it has outlasted a minute; that is what escalates a lost terminal to DISARM and a failing
-reconciliation to HALT. What the supervisor does **not** do: place, modify or close anything, or lift a halt.
+A fault is *persisting* once it has outlasted a minute; that is what escalates a failing reconciliation to HALT
+(ADR 0044: there is no « disarm » any more; a fault blocks the entries while it lasts). What the supervisor does **not** do: place, modify or close anything, or lift a halt.
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from trading_os.domain.autonomy.state import AUTOMATIC_MODES, AutonomyMode
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.events import (
     AccountConnected,
     AccountDisconnected,
@@ -41,8 +40,8 @@ from trading_os.domain.system.supervision import Action, Finding, Severity, acti
 from trading_os.infrastructure.database.pool import Database
 from trading_os.infrastructure.database.repositories import Repositories
 from trading_os.runtime.scheduler import Scheduler
+from trading_os.services.account_state import AccountStateService
 from trading_os.services.accounts import AccountService
-from trading_os.services.autonomy import AutonomyService
 from trading_os.services.execution import ExecutionService
 from trading_os.services.market_data import MarketDataService
 from trading_os.services.positions import PositionService
@@ -101,7 +100,7 @@ class Supervisor:
         risk: RiskService,
         execution: ExecutionService,
         reconciliation: ReconciliationService,
-        autonomy: AutonomyService,
+        account_state: AccountStateService,
         db: Database,
         scheduler: Scheduler,
         repos: Repositories,
@@ -114,7 +113,7 @@ class Supervisor:
         self._risk = risk
         self._execution = execution
         self._reconciliation = reconciliation
-        self._autonomy = autonomy
+        self._account_state = account_state
         self._db = db
         self._scheduler = scheduler
         self._repos = repos
@@ -305,8 +304,8 @@ class Supervisor:
         ]  # fmt: skip
 
     def _agent(self, account_id: str, login: int, now: datetime, young: bool) -> list[Finding]:
-        """Only the active account, and only in modes that send through the agent: elsewhere its absence is not a fault."""
-        needs = self._autonomy.mode in (AutonomyMode.CONFIRM, *AUTOMATIC_MODES)
+        """Only the active account, and only while it trades (AUTONOMOUS): halted, the agent's absence is not a fault."""
+        needs = self._account_state.state is AccountState.AUTONOMOUS
         if not needs or account_id != self._accounts.active_account_id:
             self._state.agent_silent.discard(account_id)
             return []
@@ -372,11 +371,10 @@ class Supervisor:
 
     # ------------------------------------------------------------------------------------------ acting
     async def _act(self, findings: list[Finding], now: datetime) -> None:
-        mode = self._autonomy.mode
+        mode = self._account_state.state
         safe: dict[str | None, list[str]] = {}
         reconnect: set[str] = set()
         reconcile: set[str] = set()
-        disarm: list[Finding] = []
         halt: list[Finding] = []
         for finding in findings:
             for action in actions_for(finding, mode):
@@ -386,8 +384,6 @@ class Supervisor:
                     reconnect.add(finding.account_id)
                 elif action is Action.RECONCILE and finding.account_id:
                     reconcile.add(finding.account_id)
-                elif action is Action.DISARM:
-                    disarm.append(finding)
                 elif action is Action.HALT:
                     halt.append(finding)
         self._state.safe = safe
@@ -396,13 +392,9 @@ class Supervisor:
         await self._flush_missed()
         await self._reconnect(sorted(reconnect), now)
         await self._reconcile(sorted(reconcile), now)
-        if halt:
-            if not self._autonomy.halted():
-                reason = "; ".join(f"{f.code} ({f.detail})" for f in halt)[:400]
-                await self._autonomy.halt(reason, actor="supervisor")
-        elif disarm and mode in AUTOMATIC_MODES:
-            reason = "; ".join(f"{f.code} ({f.detail})" for f in disarm)[:400]
-            await self._autonomy.disarm(AutonomyMode.OBSERVE, reason=f"supervisor: {reason}", actor="supervisor")
+        if halt and not self._account_state.halted():
+            reason = "; ".join(f"{f.code} ({f.detail})" for f in halt)[:400]
+            await self._account_state.halt(reason, actor="supervisor")
         await self._enforce_halt()
 
     async def _flush_missed(self) -> None:
@@ -445,12 +437,12 @@ class Supervisor:
 
     async def _enforce_halt(self) -> None:
         """A halt is only worth anything if every agent is halted. One that connected after the halt was never told."""
-        if not self._autonomy.halted():
+        if not self._account_state.halted():
             return
         for login in self._execution.registered_logins():
             status = self._execution.agent_status(login)
             if status is not None and status.halted is not True:
-                await self._execution.halt_agents("autonomy is HALTED")
+                await self._execution.halt_agents("the account is HALTED")
                 return
 
     # ------------------------------------------------------------------------------------------ incidents and health

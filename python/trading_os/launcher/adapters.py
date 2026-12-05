@@ -276,11 +276,16 @@ class HttpxProbe:
             mt5_workers=_workers(body.get("mt5Workers")),
             execution_mode=mode if isinstance(mode, str) and mode else None,
             autopilot_active=_pilot_active(body.get("autopilot")),
+            ignored_settings=_strings(body.get("ignoredSettings")),
         )
 
     def http_status(self, url: str) -> int | None:
         response = self._get(url)
         return response.status_code if response is not None else None
+
+
+def _strings(value: object) -> tuple[str, ...]:
+    return tuple(x for x in value if isinstance(x, str) and x) if isinstance(value, list) else ()
 
 
 class LocalEnvironment:

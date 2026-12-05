@@ -23,8 +23,8 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from trading_os.domain.account_state.readiness import Fact
 from trading_os.domain.accounts.models import Account
-from trading_os.domain.autonomy.readiness import Fact
 from trading_os.domain.events import (
     CandleClosed,
     StrategyEvaluationCompleted,
@@ -53,8 +53,8 @@ from trading_os.domain.strategy.s01.preconditions import blocking_precondition
 from trading_os.domain.strategy.s01.proposal import S01_VARIANT, Variant
 from trading_os.infrastructure.database.repositories import Repositories
 from trading_os.infrastructure.mt5.protocol import WorkerError
+from trading_os.services.account_state import AccountStateService
 from trading_os.services.accounts import AccountService
-from trading_os.services.autonomy import AutonomyService
 from trading_os.services.execution import ExecutionService
 from trading_os.services.market_data import MarketDataService
 from trading_os.services.news import NewsService
@@ -95,7 +95,7 @@ class StrategyService:
         news: NewsService,
         risk: RiskService,
         execution: ExecutionService,
-        autonomy: AutonomyService,
+        account_state: AccountStateService,
         repos: Repositories,
         events: EventDispatcher,
         clock: Clock,
@@ -108,7 +108,7 @@ class StrategyService:
         self._news = news
         self._risk = risk
         self._execution = execution
-        self._autonomy = autonomy
+        self._account_state = account_state
         self._repos = repos
         self._events = events
         self._clock = clock
@@ -178,9 +178,9 @@ class StrategyService:
     # ------------------------------------------------------------------------------------------ one evaluation
     async def evaluate(self, account_id: str, symbol: str) -> StrategyEvaluation | None:
         """One S01 pass on one symbol of the active account. ``None`` when there was nothing to evaluate — not the active account,
-        the autonomy OFF or HALTED, a feed that is missing or failing, a candle already evaluated: that is not an outcome and nothing
+        the account HALTED, a feed that is missing or failing, a candle already evaluated: that is not an outcome and nothing
         is recorded."""
-        if account_id != self._accounts.active_account_id or not self._autonomy.state.evaluates_strategies:
+        if account_id != self._accounts.active_account_id or self._account_state.halted():
             return None
         if self._accounts.session(account_id) is None:
             return None

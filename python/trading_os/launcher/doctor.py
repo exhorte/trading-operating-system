@@ -385,6 +385,15 @@ def _core(checks: _Checks, health: CoreHealth | None) -> None:
     _workers(checks, health)
     if health.execution_mode is not None:
         checks.add(family, Severity.INFO, "CORE_EXECUTION_MODE", subject, f"mode d'exécution : {health.execution_mode}")
+    for ignored in health.ignored_settings:
+        checks.add(
+            family,
+            Severity.WARNING,
+            "CORE_SETTING_IGNORED",
+            subject,
+            ignored,
+            "retirez la ligne du .env ; elle disparaît au lot J1",
+        )
 
 
 def _agents(checks: _Checks, health: CoreHealth) -> None:

@@ -12,7 +12,8 @@ Guarantees held here (each has a test):
 * **fail closed.** If the command cannot be persisted nothing is sent (``STORE_UNAVAILABLE``).
 * **UNKNOWN is first-class.** A silence after the send, a lost link, an ambiguous broker return code (10011/10012/10031 or
   none) leave the command UNKNOWN — never FAILED, never replayed. Only reconciliation closes it.
-* **OBSERVE sends nothing.** The route comes from the autonomy mode; OBSERVE and OFF go to a sender that cannot send.
+* **HALTED sends nothing but a person's exit.** The route comes from the account's state (ADR 0044): HALTED, or a real account not
+  resumed in this process, refuses (``MODE_NOT_PERMITTING``); a close or a cancel by a person still goes out (ADR 0033).
 
 The agent's replies reach this service through the ``EaLinkHandler`` methods below; the transitions all go through
 ``domain/execution/state.py`` and are applied as compare-and-set on the stored state.
@@ -28,8 +29,8 @@ from typing import Literal, Protocol
 
 from pydantic import Field
 
+from trading_os.domain.account_state.state import AccountState, ExecutionRoute, route_for
 from trading_os.domain.accounts.models import Account
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute, route_for
 from trading_os.domain.events import (
     AgentConnected,
     AgentDisconnected,
@@ -113,7 +114,7 @@ class ExecutionService:
         clock: Clock,
         link: AgentLinkPort,
         senders: dict[ExecutionRoute, OrderSender],
-        effective_mode: Callable[[Account], AutonomyMode],
+        effective_state: Callable[[Account], AccountState],
         halted: Callable[[], bool] = lambda: False,
         positions: PositionView | None = None,
     ) -> None:
@@ -124,7 +125,7 @@ class ExecutionService:
         self._clock = clock
         self._link = link
         self._senders = senders
-        self._effective_mode = effective_mode
+        self._effective_state = effective_state
         self._halted = halted
         self._locks: dict[str, asyncio.Lock] = {}
         self._last_beat: dict[str, datetime] = {}
@@ -161,8 +162,8 @@ class ExecutionService:
 
     # ------------------------------------------------------------------------------------------ submission
     async def submit(self, request: ExecutionRequest, *, automatic: bool = False) -> ExecutionOutcome:
-        """Create (or replay) a command. ``automatic`` = issued by the strategy pipeline; otherwise a human gesture,
-        which is itself the confirmation CONFIRM mode waits for."""
+        """Create (or replay) a command. ``automatic`` = issued by the strategy pipeline (or the position manager, the Guardian);
+        otherwise a human gesture."""
         now = self._clock.now()
         existing = await self._repos.execution.get(request.command_id)
         replay = check_replay(existing, request)
@@ -175,17 +176,19 @@ class ExecutionService:
             )
 
         account = await self._accounts.effective(request.account_id) if await self._known(request.account_id) else None
-        mode = self._effective_mode(account) if account else AutonomyMode.OFF
-        route = self._route_for(mode, request, automatic=automatic)
+        state = self._effective_state(account) if account else AccountState.HALTED
+        route = self._route_for(state, request, automatic=automatic)
         problems = await self._validate(request, account, route, automatic=automatic, now=now)
         if route is ExecutionRoute.NONE:
-            # OFF, OBSERVE and HALTED send no order (ADR 0041): the command is refused with a code and recorded as refused,
-            # never as if it had been done. The other reasons, if any, still follow it.
+            # HALTED sends no order (ADR 0041, 0044): the command is refused with a code and recorded as refused, never as if it
+            # had been done. The other reasons, if any, still follow it.
             problems.insert(
                 0,
                 Rejection(
                     code=RejectCode.MODE_NOT_PERMITTING,
-                    detail=f"the mode is {mode.value}: no order leaves the core — raise it to CONFIRM first",
+                    detail="the account is HALTED: no new order leaves the core until a person resumes it"
+                    if account
+                    else "unknown account: no order leaves the core",
                 ),
             )
         ttl = (
@@ -200,7 +203,7 @@ class ExecutionService:
             fingerprint=request_fingerprint(request),
             state=CommandState.PENDING,
             route=route,
-            mode=mode,
+            mode=state.value,
             created_at=now,
             expires_at=expires_at,
         )
@@ -230,18 +233,17 @@ class ExecutionService:
         await self._events.publish(
             ExecutionCommandCreated(account_id=account.id, correlation_id=request.command_id, command=base)
         )
-        if route is ExecutionRoute.CONFIRM and automatic:
-            return ExecutionOutcome(command=base, awaiting_confirmation=True)
         return ExecutionOutcome(command=await self._dispatch(base, account))
 
     @staticmethod
-    def _route_for(mode: AutonomyMode, request: ExecutionRequest, *, automatic: bool) -> ExecutionRoute:
-        """The route a command takes. A closing or a cancelling issued by a human gesture goes to the agent in **every** mode — OFF, OBSERVE
-        and HALTED included — like a human exit in CONFIRM: the gesture is the confirmation (ADR 0033, 0034). The way out is never
-        closed by the mode. Everything else, and everything automatic, follows the mode: OBSERVE and OFF refuse it with ``MODE_NOT_PERMITTING``."""
-        if request.kind.reduces_risk_only and not automatic:
+    def _route_for(state: AccountState, request: ExecutionRequest, *, automatic: bool) -> ExecutionRoute:
+        """The route a command takes. A closing or a cancelling issued by a human gesture goes to the agent in **both** states, HALTED
+        included: the gesture is the confirmation (ADR 0033, 0034). The way out is never closed by the state. Everything else follows it:
+        HALTED refuses it with ``MODE_NOT_PERMITTING``; in AUTONOMOUS, what a person sends is recorded as ``CONFIRM`` (a human gesture
+        sent it) and what the system sends as ``AUTOMATIC`` — the audit keeps the two apart."""
+        if not automatic and (request.kind.reduces_risk_only or state is AccountState.AUTONOMOUS):
             return ExecutionRoute.CONFIRM
-        return route_for(mode)
+        return route_for(state)
 
     async def _known(self, account_id: str) -> bool:
         return await self._repos.accounts.get(account_id) is not None
@@ -324,7 +326,7 @@ class ExecutionService:
 
     # ------------------------------------------------------------------------------------------ routing
     async def confirm(self, command_id: str) -> ExecutionOutcome:
-        """The human gesture CONFIRM mode waits for. Everything is checked again: the world has moved."""
+        """Send a command left PENDING (one written before ADR 0044 waited here for a person). Everything is checked again."""
         command = await self._repos.execution.get(command_id)
         if command is None:
             raise NotFound(f"unknown command {command_id!r}", code="command_not_found")
@@ -332,13 +334,13 @@ class ExecutionService:
             return ExecutionOutcome(command=command, replayed=True)
         now = self._clock.now()
         account = await self._accounts.effective(command.account_id)
-        mode = self._effective_mode(account)
-        route = route_for(mode)
+        state = self._effective_state(account)
+        route = route_for(state)
         problems = await self._validate(command.request, account, route, automatic=False, now=now)
         if command.expires_at <= now:
             problems.insert(0, Rejection(code=RejectCode.COMMAND_EXPIRED, detail="the command expired while waiting"))
         if route is ExecutionRoute.NONE:
-            problems.append(Rejection(code=RejectCode.MODE_NOT_PERMITTING, detail=f"the mode is now {mode.value}"))
+            problems.append(Rejection(code=RejectCode.MODE_NOT_PERMITTING, detail=f"the account is now {state.value}"))
         if problems:
             expired = problems[0].code is RejectCode.COMMAND_EXPIRED
             final = await self._move(
@@ -354,7 +356,7 @@ class ExecutionService:
                 )
             )  # fmt: skip
             return ExecutionOutcome(command=final or command, rejections=problems)
-        refreshed = command.model_copy(update={"route": route, "mode": mode})
+        refreshed = command.model_copy(update={"route": route, "mode": state.value})
         return ExecutionOutcome(command=await self._dispatch(refreshed, account))
 
     async def cancel(self, command_id: str) -> ExecutionCommand:

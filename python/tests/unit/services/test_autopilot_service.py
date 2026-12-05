@@ -1,5 +1,5 @@
-"""The pilot (ADR 0043) against a whole core: from a fresh start it brings the system to its target by the gestures a person would make — start-up,
-then one rung at a time — and only with every condition green; it never touches a real-money account; a person who disarms pauses it.
+"""The pilot (ADR 0043, reduced by ADR 0044) against a whole core: it attaches the active account by itself and runs the start-up — no
+ladder to climb any more; it never touches a real-money account; a person who detaches or halts pauses it.
 
 Nothing here sends an order: the execution agent is a scripted double and the broker a simulated terminal."""
 
@@ -11,8 +11,9 @@ import pytest
 
 from tests.support.core import Core, make_core
 from tests.support.harness import Harness
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.accounts.models import Environment
-from trading_os.domain.autonomy.state import AutonomyMode
+from trading_os.domain.system.startup import StartupRunState
 from trading_os.infrastructure.database.pool import Database
 from trading_os.services.startup import Timings
 
@@ -26,11 +27,11 @@ async def h(db: Database) -> Harness:
     return Harness.create(db)
 
 
-async def make(
-    h: Harness, *, target: str = "AUTONOMOUS", environment: Environment = Environment.DEMO, **settings: Any
-) -> Core:
-    core = await make_core(h, settings={"autopilot_target": target, **settings})
+async def make(h: Harness, *, environment: Environment = Environment.DEMO, **settings: Any) -> Core:
+    core = await make_core(h, settings=settings)
     await core.add_account(environment=environment)
+    assert core.account is not None
+    await core.c.accounts.set_active(core.account.id)
     await core.register_agent(capabilities=CAPS)
     for _ in range(2):
         h.clock.advance(seconds=2)
@@ -39,73 +40,61 @@ async def make(
     return core
 
 
-async def fly(core: Core, passes: int = 6) -> None:
+async def fly(core: Core, passes: int = 3) -> None:
     """A few passes of the pilot, each followed by what the engine does between two of them."""
     for _ in range(passes):
         await core.c.autopilot.tick()
         await core.c.startup.join()
-        core.h.clock.advance(seconds=5)  # the engine's own pace (the readiness tolerates a 20 s gap, not more)
+        core.h.clock.advance(seconds=5)
         await core.cycle()
-        await core.c.guardian.run()  # the engine runs it every 2 s; the test harness's cycle does not
 
 
-async def test_without_a_target_the_pilot_does_nothing(h: Harness) -> None:
-    core = await make(h, target="OFF")
-    await fly(core)
-    assert core.c.autonomy.mode is AutonomyMode.OFF
-    assert not core.c.autopilot.status().active
-
-
-async def test_from_a_fresh_start_it_climbs_one_rung_at_a_time_to_autonomous(h: Harness) -> None:
+async def test_it_runs_the_start_up_once_and_then_holds(h: Harness) -> None:
     core = await make(h)
-    assert core.c.autonomy.mode is AutonomyMode.OFF  # a core always starts OFF; the pilot is what moves it
-    seen: list[AutonomyMode] = []
-    for _ in range(6):
-        await fly(core, passes=1)
-        seen.append(core.c.autonomy.mode)
-    assert seen[-1] is AutonomyMode.AUTONOMOUS, core.c.autopilot.status().last_step
-    climbed = [mode for i, mode in enumerate(seen) if i == 0 or mode is not seen[i - 1]]
-    assert climbed == [AutonomyMode.CONFIRM, AutonomyMode.ARMED, AutonomyMode.AUTONOMOUS]  # never two rungs at once
-    assert "climbed to AUTONOMOUS" in core.c.autopilot.status().last_step
-
-
-async def test_it_never_climbs_above_the_ceiling(h: Harness) -> None:
-    core = await make(h, trading_mode="ARMED")
-    await fly(core, passes=8)
-    assert core.c.autonomy.mode is AutonomyMode.ARMED
-
-
-async def test_a_red_condition_holds_it_back_and_it_climbs_once_green(
-    h: Harness, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    core = await make(h)
-    await fly(core, passes=1)  # the start-up: CONFIRM
-    assert core.c.autonomy.mode is AutonomyMode.CONFIRM
-    with monkeypatch.context() as patch:
-        patch.setattr(core.c.market, "feed_status", lambda account_id, now: (False, "stale"))
-        await fly(core, passes=3)
-        assert core.c.autonomy.mode is AutonomyMode.CONFIRM
-        assert "held back" in core.c.autopilot.status().last_step
+    assert core.c.autopilot.status().active  # ADR 0044: no target to write, it is on
+    await fly(core, passes=1)
+    run = core.c.startup.last_run
+    assert run is not None and run.state is StartupRunState.DONE, core.c.autopilot.status().last_step
     await fly(core, passes=3)
-    assert core.c.autonomy.mode is AutonomyMode.AUTONOMOUS
+    assert core.c.startup.last_run is run  # held: no second start-up while the account stays attached
+    assert core.c.account_state.effective(core.account) is AccountState.AUTONOMOUS
 
 
-async def test_a_person_who_disarms_pauses_it_until_the_next_start(h: Harness) -> None:
+async def test_it_attaches_a_detached_account_without_a_password(h: Harness) -> None:
     core = await make(h)
-    await fly(core)
-    assert core.c.autonomy.mode is AutonomyMode.AUTONOMOUS
-    core.c.autopilot.pause("a person disarmed the system")
-    await core.c.autonomy.disarm(AutonomyMode.OBSERVE)
-    await fly(core)
-    assert core.c.autonomy.mode is AutonomyMode.OBSERVE and core.c.autopilot.status().paused_reason
+    assert core.account is not None
+    await core.c.accounts.disconnect(core.account.id, force=True)
+    assert core.c.accounts.session(core.account.id) is None and core.c.accounts.active_account_id == core.account.id
+    await fly(core, passes=1)
+    assert core.c.accounts.session(core.account.id) is not None
+    assert await core.c.credentials.has(core.account.id) is False
+    assert core.c.autopilot.status().last_step.startswith("attached")
+
+
+async def test_the_ladder_settings_are_read_without_effect(h: Harness) -> None:
+    core = await make(h, autopilot_target="OFF", trading_mode="OBSERVE")
+    assert core.c.autopilot.status().active
+    assert len(core.c.settings.ignored_settings()) == 2
+
+
+async def test_a_halt_stops_it_and_a_person_who_pauses_it_is_obeyed(h: Harness) -> None:
+    core = await make(h)
+    assert core.account is not None
+    await core.c.account_state.halt("test")
+    await fly(core, passes=1)
+    assert "halted" in core.c.autopilot.status().last_step and core.c.startup.last_run is None
+    await core.c.account_state.resume(core.account.id)
+    core.c.autopilot.pause("a person detached the account")
+    await fly(core, passes=2)
+    assert core.c.startup.last_run is None and core.c.autopilot.status().paused_reason
     core.c.autopilot.resume()
-    await fly(core)
-    assert core.c.autonomy.mode is AutonomyMode.AUTONOMOUS
+    await fly(core, passes=1)
+    assert core.c.startup.last_run is not None
 
 
 async def test_a_real_money_account_is_never_piloted(h: Harness) -> None:
     core = await make(h, environment=Environment.LIVE)
     await fly(core)
-    assert core.c.autonomy.mode is AutonomyMode.OFF
     status = core.c.autopilot.status()
     assert not status.active and "real-money" in (status.paused_reason or "")
+    assert core.c.startup.last_run is None

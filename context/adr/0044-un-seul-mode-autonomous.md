@@ -2,7 +2,7 @@
 
 > **Complété le 2026-11-26 par l'ADR 0049** : `AUTONOMOUS`/`HALTED` reste l'état du compte ; l'environnement et l'autorisation de chaque déploiement sont une dimension à part.
 
-Date : 2026-11-22. Statut : **accepté — à construire** — décidé par Exhorte : « le but de la plateforme étant d'être autonome, le plafond est et doit toujours être AUTONOMOUS ; le système doit tourner tout seul en fonction de la stratégie », puis « supprimer toutes les autres règles … ne garder que la règle AUTONOMOUS comme règle générale et unique », précisé par son choix : **« Supprimer les autres modes »** (retirer `OFF`, `OBSERVE`, `CONFIRM` et `ARMED` du code ; le système est soit `AUTONOMOUS`, soit arrêté d'urgence ; **les limites de risque restent**). Amende les ADR 0014, 0034, 0041 et 0043 ; s'appuie sur l'ADR 0042.
+Date : 2026-11-22. Statut : **accepté — construit en partie (lot K1-a, 2026-12-05)** — décidé par Exhorte : « le but de la plateforme étant d'être autonome, le plafond est et doit toujours être AUTONOMOUS ; le système doit tourner tout seul en fonction de la stratégie », puis « supprimer toutes les autres règles … ne garder que la règle AUTONOMOUS comme règle générale et unique », précisé par son choix : **« Supprimer les autres modes »** (retirer `OFF`, `OBSERVE`, `CONFIRM` et `ARMED` du code ; le système est soit `AUTONOMOUS`, soit arrêté d'urgence ; **les limites de risque restent**). Amende les ADR 0014, 0034, 0041 et 0043 ; s'appuie sur l'ADR 0042.
 
 ## Constat
 
@@ -28,3 +28,32 @@ Date : 2026-11-22. Statut : **accepté — à construire** — décidé par Exho
 ## Avancement
 
 - 2026-11-22 : décision écrite ; rien n'est encore construit. En attendant, le plafond de la démo est `AUTONOMOUS` (version de règles `rules-e642a18a821e`) et le système tourne en `AUTONOMOUS`.
+- 2026-12-05 : précisions d'Exhorte avant la construction (lot K1) :
+  - **Au démarrage du cœur**, un compte démo est `AUTONOMOUS` (il reprend seul, comme le pilote de l'ADR 0043) ; un compte en argent réel
+    est `HALTED` tant qu'une personne ne l'a pas repris, dans ce processus, avec la phrase secrète (§4). Un `HALTED` enregistré reste
+    `HALTED`. Dans tous les cas, les entrées restent bloquées tant que la séquence de démarrage et les contrôles de préparation ne sont pas
+    verts.
+  - **Un seul état pour le processus** (celui du compte actif) ; `/api/accounts/{id}/halt` et `/resume` refusent un autre compte que
+    l'actif. L'état par compte vient avec les déploiements (G3).
+  - **Deux lots** : K1-a (domaine, services, API avec alias `410`, réglages sans effet, suite verte ; le cockpit affiche
+    `AUTONOMOUS`/`HALTED`) puis K1-b (retrait de l'échelle dans le cockpit).
+- 2026-12-05 — **K1-a construit** (commit local sur `feat/strategy-platform`, non poussé) :
+  - Domaine `domain/account_state/` (remplace `domain/autonomy/`) : `AccountState` = `AUTONOMOUS` | `HALTED`, transitions pures, lecture
+    de l'ancien état enregistré (seul un `HALTED` compte). `plan_modes.py` et `promotion.py` supprimés ; `ExecutionRoute` gardé pour
+    l'audit ; une commande porte l'état sous forme de texte (`mode`), les anciennes gardent leur échelon.
+  - Service `AccountStateService` (remplace `services/autonomy.py` et `promotion.py`) : un démo démarre `AUTONOMOUS`, un `HALTED`
+    enregistré le reste, un compte réel est `HALTED` dans le processus tant qu'une personne ne l'a pas repris avec la phrase secrète ;
+    les entrées exigent les 16 contrôles verts *maintenant* (aucun rapport = aucune entrée).
+  - Superviseur : plus de `DISARM` ; un défaut bloque les entrées (`SAFE`), une réconciliation qui échoue durablement arrête.
+    Démarrage : plus de cible ni d'autorisation automatique ; pilote réduit à « rattacher et tenir ».
+  - API : `GET /api/accounts/{id}/state`, `POST …/halt`, `POST …/resume` (geste renforcé), refus d'un autre compte que l'actif ;
+    `/api/autonomy/arm|renew|disarm|promotion` et `/api/system/startup/authorize-automatic` répondent `410 gone` avec le chemin
+    nouveau ; `/api/autonomy/halt` et `/state` restent comme alias jusqu'à J1. Événement `account.state_changed` (les `autonomy.*`
+    de l'échelle disparaissent, `autonomy.readiness_changed` reste).
+  - Réglages : `TRADING_MODE`, `AUTOPILOT_TARGET` et `maxMode` lus sans effet ; le journal du cœur, `/api/system/health`
+    (`ignoredSettings`) et `doctor` (`CORE_SETTING_IGNORED`) le disent.
+  - Un ordre envoyé par une personne en `AUTONOMOUS` est enregistré `confirm` (un geste humain l'a envoyé), un ordre du système
+    `automatic`.
+  - Cockpit : l'état affiché est `AUTONOMOUS`/`HALTED` ; l'écran Démarrage n'a plus ni sélecteur d'échelon ni carte d'autorisation
+    (démarrer, arrêter, reprendre par geste). **Reste à K1-b** : une passe complète sur le cockpit (libellés, journal, aide), le runbook,
+    et à J1 le retrait des alias et des réglages lus sans effet.

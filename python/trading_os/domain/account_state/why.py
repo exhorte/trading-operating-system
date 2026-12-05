@@ -12,8 +12,8 @@ from typing import Literal
 
 from pydantic import Field
 
-from trading_os.domain.autonomy.readiness import ReadinessReport
-from trading_os.domain.autonomy.state import AUTOMATIC_MODES, AutonomyMode
+from trading_os.domain.account_state.readiness import ReadinessReport
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.guardian.report import GuardianReport
 from trading_os.domain.primitives import DomainModel, Side
 from trading_os.domain.risk.view import RiskStatus
@@ -21,9 +21,8 @@ from trading_os.domain.strategy.evaluation import StrategyEvaluation
 
 OPPORTUNITY_WINDOW = timedelta(minutes=10)
 EVALUATION_WINDOW = timedelta(minutes=30)
-REAL_ORDER_MODES = frozenset({AutonomyMode.CONFIRM, AutonomyMode.ARMED, AutonomyMode.AUTONOMOUS})
 
-Source = Literal["mode", "guardian", "risk", "readiness", "strategy"]
+Source = Literal["state", "guardian", "risk", "readiness", "strategy"]
 
 
 class Reason(DomainModel):
@@ -55,8 +54,7 @@ class EvaluationLine(DomainModel):
 
 class WhyNoTrade(DomainModel):
     account_id: str | None
-    mode: AutonomyMode
-    ceiling: AutonomyMode
+    state: AccountState
     headline: str
     real_orders_possible: bool  # nothing in the list blocks a real order
     reasons: list[Reason] = Field(default_factory=list)
@@ -65,34 +63,18 @@ class WhyNoTrade(DomainModel):
     evaluated_at: datetime
 
 
-def _mode_reason(mode: AutonomyMode, halted_reason: str | None) -> Reason | None:
-    if mode is AutonomyMode.OFF:
-        return Reason(source="mode", code="mode_off", detail="the system is OFF: nothing is evaluated", blocking=True)
-    if mode is AutonomyMode.HALTED:
+def _state_reason(state: AccountState, halted_reason: str | None) -> Reason | None:
+    if state is AccountState.HALTED:
         return Reason(
-            source="mode", code="mode_halted", detail=f"HALTED — {halted_reason or 'emergency stop'}; a human acknowledges it",
-            blocking=True,
+            source="state", code="halted", detail=f"HALTED — {halted_reason or 'emergency stop'}; a person resumes it", blocking=True
         )  # fmt: skip
-    if mode is AutonomyMode.OBSERVE:
-        return Reason(
-            source="mode", code="mode_observe", detail="mode OBSERVE: the core evaluates and records, no order leaves it",
-            blocking=True,
-        )  # fmt: skip
-    if mode is AutonomyMode.CONFIRM:
-        return Reason(
-            source="mode",
-            code="mode_confirm",
-            detail="mode CONFIRM: every order waits for your confirmation",
-            blocking=False,
-        )
     return None
 
 
 def build_why(
     *,
     account_id: str | None,
-    mode: AutonomyMode,
-    ceiling: AutonomyMode,
+    state: AccountState,
     halted_reason: str | None,
     readiness: ReadinessReport | None,
     risk: RiskStatus | None,
@@ -101,8 +83,8 @@ def build_why(
     now: datetime,
 ) -> WhyNoTrade:
     reasons: list[Reason] = []
-    if (mode_reason := _mode_reason(mode, halted_reason)) is not None:
-        reasons.append(mode_reason)
+    if (state_reason := _state_reason(state, halted_reason)) is not None:
+        reasons.append(state_reason)
 
     if guardian is not None and guardian.ran:
         if guardian.verdict.flatten_all or guardian.verdict.breached:
@@ -131,7 +113,7 @@ def build_why(
                 reasons.append(
                     Reason(
                         source="readiness", code=check_id, detail=f"{check.label}: {check.detail}",
-                        blocking=mode in AUTOMATIC_MODES,
+                        blocking=True,
                     )
                 )  # fmt: skip
 
@@ -176,6 +158,6 @@ def build_why(
     else:
         headline = "nothing blocks a trade, and no strategy has evaluated yet"
     return WhyNoTrade(
-        account_id=account_id, mode=mode, ceiling=ceiling, headline=headline, real_orders_possible=not blocking,
+        account_id=account_id, state=state, headline=headline, real_orders_possible=not blocking,
         reasons=reasons, opportunities=opportunities, evaluations=lines, evaluated_at=now,
     )  # fmt: skip

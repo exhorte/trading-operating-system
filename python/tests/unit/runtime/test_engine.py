@@ -16,8 +16,8 @@ from tests.support.harness import Harness
 from tests.support.postgres import Server, unique_name
 from trading_os.app.config import Settings
 from trading_os.app.container import build_container
-from trading_os.domain.autonomy.state import AutonomyMode
-from trading_os.domain.events import AutonomyDisarmed, ExecutionUnknown, SystemHeartbeat
+from trading_os.domain.account_state.state import AccountState
+from trading_os.domain.events import AccountStateChanged, ExecutionUnknown, SystemHeartbeat
 from trading_os.domain.execution.commands import CommandState
 from trading_os.infrastructure.database.migrate import MigrationPending, migrate
 from trading_os.infrastructure.database.pool import Database
@@ -33,7 +33,7 @@ FAST = {
 }
 JOBS = {
     "heartbeat", "positions", "ticks", "candles", "risk", "strategy", "position_manager", "guardian", "execution",
-    "reconciliation", "autonomy", "autopilot", "supervisor", "tick_writer", "news",
+    "reconciliation", "account_state", "autopilot", "supervisor", "tick_writer", "news",
 }  # fmt: skip
 
 
@@ -76,9 +76,9 @@ async def test_commands_left_in_flight_are_put_out_of_harms_way_before_anything_
     assert {e.command_id for e in core.recorder.of(ExecutionUnknown)} == {"cmd-sent", "cmd-acknowledged"}
 
 
-async def test_the_core_always_starts_off(h: Harness) -> None:
+async def test_the_core_starts_autonomous_but_permits_no_entry_before_the_readiness(h: Harness) -> None:
     core = await make_core(h)
-    assert core.c.autonomy.mode is AutonomyMode.OFF and not core.c.autonomy.permits_entries()
+    assert core.c.account_state.state is AccountState.AUTONOMOUS and not core.c.account_state.permits_entries()
 
 
 async def test_start_registers_every_job_with_its_cadence_and_marks_the_critical_ones(h: Harness) -> None:
@@ -153,17 +153,17 @@ async def test_one_job_failing_never_stops_the_others(h: Harness, monkeypatch: p
 # ------------------------------------------------------------------------------------------------------ stopping
 
 
-async def test_a_graceful_stop_steps_an_armed_core_down_and_says_why(h: Harness) -> None:
-    core = await make_ready_core(h, top=AutonomyMode.ARMED)
+async def test_a_graceful_stop_leaves_the_state_alone(h: Harness) -> None:
+    """ADR 0044: no ladder to step down. A restart comes back AUTONOMOUS (a demo account) and waits for the readiness."""
+    core = await make_ready_core(h)
     await core.engine.start()
     await core.engine.stop()
-    reasons = [e.reason for e in core.recorder.of(AutonomyDisarmed)]
-    assert any("the core is shutting down" in reason for reason in reasons), reasons
-    assert core.c.autonomy.mode is AutonomyMode.OBSERVE
+    assert core.c.account_state.state is AccountState.AUTONOMOUS
+    assert all(e.current is not AccountState.HALTED for e in core.recorder.of(AccountStateChanged))
 
 
 async def test_an_account_that_disconnects_takes_its_caches_with_it(h: Harness) -> None:
-    core = await make_ready_core(h, top=AutonomyMode.CONFIRM)
+    core = await make_ready_core(h)
     assert core.account is not None
     account_id = core.account.id
     assert core.c.positions.snapshot(account_id) is not None and core.c.market.tick(account_id, "EURUSDm") is not None

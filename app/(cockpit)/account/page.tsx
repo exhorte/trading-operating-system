@@ -106,8 +106,8 @@ export default function AccountPage() {
         <Link href="/settings" className={LINK}>
           Settings
         </Link>
-        , sous la règle anti-tilt : une limite ne se desserre jamais en pleine séance. Le plafond d&apos;autonomie d&apos;un
-        compte ne se relève pas depuis cet écran.
+        , sous la règle anti-tilt : une limite ne se desserre jamais en pleine séance. Le compte est AUTONOMOUS ou HALTED (ADR 0044) :
+        l&apos;arrêt et la reprise se font depuis l&apos;écran Système.
       </Callout>
     </div>
   );

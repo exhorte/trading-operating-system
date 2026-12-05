@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from trading_os.domain.autonomy.state import AutonomyMode
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.execution.commands import CommandState
 from trading_os.domain.execution.trace import command_trace
 from trading_os.domain.positions.models import PendingOrder, Position
@@ -246,49 +246,48 @@ def finding(code: str, severity: Severity, persisting: bool = False) -> Finding:
 
 class TestSupervisionPolicy:
     def test_ok_needs_nothing(self) -> None:
-        assert actions_for(finding("anything", Severity.OK), AutonomyMode.AUTONOMOUS) == []
+        assert actions_for(finding("anything", Severity.OK), AccountState.AUTONOMOUS) == []
 
     def test_stale_data_makes_the_system_safe(self) -> None:
-        assert actions_for(finding("stale_market_data", Severity.MEDIUM), AutonomyMode.AUTONOMOUS) == [Action.SAFE]
+        assert actions_for(finding("stale_market_data", Severity.MEDIUM), AccountState.AUTONOMOUS) == [Action.SAFE]
 
-    def test_mt5_disconnected_reconnects_and_is_safe_then_disarms_if_it_persists(self) -> None:
+    def test_mt5_disconnected_reconnects_and_blocks_the_entries_while_it_lasts(self) -> None:
         f = finding("mt5_disconnected", Severity.HIGH)
-        assert actions_for(f, AutonomyMode.OBSERVE) == [Action.RECONNECT, Action.SAFE]
-        assert actions_for(f.model_copy(update={"persisting": True}), AutonomyMode.AUTONOMOUS) == [
+        assert actions_for(f, AccountState.HALTED) == [Action.RECONNECT, Action.SAFE]
+        assert actions_for(f.model_copy(update={"persisting": True}), AccountState.AUTONOMOUS) == [
             Action.RECONNECT,
             Action.SAFE,
-            Action.DISARM,
-        ]
+        ]  # ADR 0044: no « disarm » — the entries stay blocked while the fault lasts
 
-    def test_a_stale_agent_heartbeat_disarms_only_automatic_modes(self) -> None:
+    def test_a_stale_agent_heartbeat_blocks_the_entries(self) -> None:
         f = finding("agent_heartbeat_stale", Severity.HIGH)
-        assert actions_for(f, AutonomyMode.CONFIRM) == [Action.SAFE]
-        assert actions_for(f, AutonomyMode.ARMED) == [Action.SAFE, Action.DISARM]
+        assert actions_for(f, AccountState.AUTONOMOUS) == [Action.SAFE]
+        assert actions_for(f, AccountState.HALTED) == [Action.SAFE]
 
-    def test_database_down_halts_autonomous_trading(self) -> None:
+    def test_database_down_halts_an_autonomous_account(self) -> None:
         f = finding("database_unavailable", Severity.HIGH)
-        assert actions_for(f, AutonomyMode.OBSERVE) == [Action.SAFE]
-        assert actions_for(f, AutonomyMode.AUTONOMOUS) == [Action.SAFE, Action.HALT]
+        assert actions_for(f, AccountState.HALTED) == [Action.SAFE]
+        assert actions_for(f, AccountState.AUTONOMOUS) == [Action.SAFE, Action.HALT]
 
     def test_execution_failure_and_unknown_commands_reconcile(self) -> None:
         for code in ("execution_failure", "unknown_command"):
-            assert actions_for(finding(code, Severity.HIGH), AutonomyMode.CONFIRM) == [Action.SAFE, Action.RECONCILE]
+            assert actions_for(finding(code, Severity.HIGH), AccountState.HALTED) == [Action.SAFE, Action.RECONCILE]
 
     def test_a_persistent_reconciliation_failure_halts(self) -> None:
         f = finding("reconciliation_failed", Severity.HIGH)
-        assert actions_for(f, AutonomyMode.OBSERVE) == [Action.RECONCILE]
-        assert actions_for(f.model_copy(update={"persisting": True}), AutonomyMode.OBSERVE) == [
+        assert actions_for(f, AccountState.HALTED) == [Action.RECONCILE]
+        assert actions_for(f.model_copy(update={"persisting": True}), AccountState.HALTED) == [
             Action.RECONCILE,
             Action.HALT,
         ]
 
     def test_critical_findings_always_halt(self) -> None:
         for code in ("unexpected_position", "critical_error", "never_heard_of_this"):
-            assert Action.HALT in actions_for(finding(code, Severity.CRITICAL), AutonomyMode.OFF)
+            assert Action.HALT in actions_for(finding(code, Severity.CRITICAL), AccountState.HALTED)
 
     def test_unknown_codes_fall_back_to_severity(self) -> None:
-        assert actions_for(finding("novel", Severity.MEDIUM), AutonomyMode.CONFIRM) == [Action.SAFE]
-        assert actions_for(finding("novel", Severity.HIGH), AutonomyMode.AUTONOMOUS) == [Action.SAFE, Action.DISARM]
+        assert actions_for(finding("novel", Severity.MEDIUM), AccountState.HALTED) == [Action.SAFE]
+        assert actions_for(finding("novel", Severity.HIGH), AccountState.AUTONOMOUS) == [Action.SAFE]
 
     def test_worst_and_staleness(self) -> None:
         assert worst([]) is Severity.OK

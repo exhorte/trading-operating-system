@@ -11,10 +11,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
+from trading_os.domain.account_state.readiness import ReadinessReport
+from trading_os.domain.account_state.state import AccountState
 from trading_os.domain.accounts.anti_tilt import GuardReason
 from trading_os.domain.accounts.models import AccountSnapshot, Environment
-from trading_os.domain.autonomy.readiness import ReadinessReport
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.agent import AgentStatus
 from trading_os.domain.execution.close_all import PlannedItem
 from trading_os.domain.execution.commands import ExecutionCommand
@@ -375,47 +375,29 @@ class ReconciliationCompleted(Event):
 # ------------------------------------------------------------------------------------------------------ autonomy
 
 
-class AutonomyModeChanged(Event):
-    wire_type = "autonomy.mode_changed"
-    previous: AutonomyMode
-    current: AutonomyMode
-    reason: str
-    lease_until: datetime | None = None
+class AccountStateChanged(Event):
+    """The account's state changed (ADR 0044): AUTONOMOUS ↔ HALTED, or a real account resumed by a person in this process."""
 
-
-class AutonomyArmed(Event):
-    wire_type = "autonomy.armed"
-    mode: AutonomyMode
-    lease_until: datetime | None = None
-    readiness: ReadinessReport | None = None
-
-
-class AutonomyDisarmed(Event):
-    wire_type = "autonomy.disarmed"
-    mode: AutonomyMode
+    wire_type = "account.state_changed"
+    previous: AccountState
+    current: AccountState
     reason: str
 
 
 class SystemStartRequested(Event):
-    """A human pressed « Démarrer le système » (ADR 0034). Starting climbs to OBSERVE (or CONFIRM when asked), never higher."""
+    """A human pressed « Démarrer le système » (ADR 0034): verify, attach, reconcile. Since ADR 0044 it climbs nothing."""
 
     wire_type = "system.start_requested"
     run_id: str
-    target_mode: AutonomyMode
 
 
 class SystemStartFinished(Event):
     wire_type = "system.start_finished"
     run_id: str
     outcome: Literal["done", "partial", "blocked"]
-    reached_mode: AutonomyMode | None
+    state: AccountState | None
     message: str
     blocked_on: list[str]
-
-
-class AutonomyHalted(Event):
-    wire_type = "autonomy.halted"
-    reason: str
 
 
 class AutonomyReadinessChanged(Event):

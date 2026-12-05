@@ -8,7 +8,7 @@ The wiring has two knots, both resolved here and nowhere else:
 
 * the execution service needs the agent link to send, and the link needs the execution service to report: the server is
   built first with no handler and handed one afterwards;
-* the autonomy service, the Risk Engine and the supervisor each read the others (the mode, the halt, the SAFE reasons, the
+* the account's state, the Risk Engine and the supervisor each read the others (the state, the halt, the SAFE reasons, the
   readiness facts): the services are built, then connected with ``wire``.
 """
 
@@ -20,9 +20,9 @@ from typing import Any, Protocol
 
 from trading_os.app.audit import AuditTrail
 from trading_os.app.config import REPO_ROOT, Settings
+from trading_os.domain.account_state.readiness import Fact
+from trading_os.domain.account_state.state import ExecutionRoute
 from trading_os.domain.accounts.models import Account
-from trading_os.domain.autonomy.readiness import Fact
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
 from trading_os.domain.guardian.rules import GuardianPlan
 from trading_os.domain.market.sessions import parse_trading_windows
 from trading_os.domain.risk.n8 import N8Policy
@@ -38,8 +38,8 @@ from trading_os.infrastructure.security.credentials import CredentialStore, buil
 from trading_os.runtime.heartbeat import Heartbeat
 from trading_os.runtime.scheduler import Scheduler
 from trading_os.runtime.supervisor import Supervisor
+from trading_os.services.account_state import AccountStateService
 from trading_os.services.accounts import AccountService, Mt5Factory
-from trading_os.services.autonomy import AutonomyService
 from trading_os.services.autopilot import Autopilot
 from trading_os.services.close_all import CloseAllService
 from trading_os.services.execution import AgentLinkPort, ExecutionService
@@ -50,7 +50,6 @@ from trading_os.services.market_data import MarketDataService, TickWriter
 from trading_os.services.news import CalendarClient, NewsService
 from trading_os.services.position_manager import PositionManagerService
 from trading_os.services.positions import PositionService
-from trading_os.services.promotion import PromotionService
 from trading_os.services.providers import ProviderService
 from trading_os.services.readiness import AccountCheck, ReadinessCollector
 from trading_os.services.reconciliation import ReconciliationService
@@ -87,7 +86,7 @@ class Container:
     market: MarketDataService
     positions: PositionService
     news: NewsService
-    autonomy: AutonomyService
+    account_state: AccountStateService
     agent_link: AgentLink
     ea_server: EaLinkServer | None  # None when the caller supplied its own link
     execution: ExecutionService
@@ -99,7 +98,6 @@ class Container:
     strategy_s02: StrategyService | None  # None while STRATEGY_S02=off (ADR 0024)
     position_manager: PositionManagerService
     guardian: AccountGuardianService
-    promotion: PromotionService
     why: WhyNoTradeService
     close_all: CloseAllService
     live_metrics: LiveMetricsService
@@ -166,10 +164,10 @@ def build_container(
         news_client = FredCalendarClient(fred_key)
     news = NewsService(repos=repos, events=events, clock=clock, client=news_client)
 
-    # TRADING_MODE is the ceiling of the whole process; the autonomy service starts OFF and only a human climbs.
-    autonomy = AutonomyService(
-        repos=repos, events=events, clock=clock, accounts=accounts, ceiling=AutonomyMode(settings.trading_mode.value)
-    )
+    # ADR 0044: one state, AUTONOMOUS or HALTED. TRADING_MODE and AUTOPILOT_TARGET are read without effect (``doctor`` says so).
+    for ignored in settings.ignored_settings():
+        logger.warning("%s", ignored)
+    account_state = AccountStateService(repos=repos, events=events, clock=clock, accounts=accounts)
 
     ea_server: EaLinkServer | None = None
     if agent_link is None:
@@ -187,7 +185,7 @@ def build_container(
             ExecutionRoute.CONFIRM: agent_sender,
             ExecutionRoute.AUTOMATIC: agent_sender,
         },
-        effective_mode=autonomy.effective_mode, halted=autonomy.halted, positions=positions,
+        effective_state=account_state.effective, halted=account_state.halted, positions=positions,
     )  # fmt: skip
     if ea_server is not None:
         ea_server.set_handler(execution)
@@ -228,14 +226,14 @@ def build_container(
         else S02Config()
     )
     strategy = StrategyService(
-        accounts=accounts, market=market, news=news, risk=risk, execution=execution, autonomy=autonomy, repos=repos,
+        accounts=accounts, market=market, news=news, risk=risk, execution=execution, account_state=account_state, repos=repos,
         events=events, clock=clock, config=s01_config,
     )  # fmt: skip
 
     strategy_s02: StrategyService | None = None
     if settings.strategy_s02 != "off":
         strategy_s02 = StrategyService(
-            accounts=accounts, market=market, news=news, risk=risk, execution=execution, autonomy=autonomy, repos=repos,
+            accounts=accounts, market=market, news=news, risk=risk, execution=execution, account_state=account_state, repos=repos,
             events=events, clock=clock, config=s02_config,
             definition=StrategyDefinition(
                 strategy_id="S02", version="1", variant=s02_variant(s02_config), needs_d1=False,
@@ -252,13 +250,13 @@ def build_container(
         return second if not second.ok else Fact(ok=True, detail=f"{first.detail}; {second.detail}")
 
     position_manager = PositionManagerService(
-        accounts=accounts, positions=positions, market=market, execution=execution, autonomy=autonomy, repos=repos,
+        accounts=accounts, positions=positions, market=market, execution=execution, account_state=account_state, repos=repos,
         clock=clock,
         strategy_windows={"S01": s01_config.trading_windows, "S02": s02_config.trading_windows},
     )  # fmt: skip
 
     guardian = AccountGuardianService(
-        accounts=accounts, positions=positions, risk=risk, execution=execution, autonomy=autonomy, repos=repos,
+        accounts=accounts, positions=positions, risk=risk, execution=execution, account_state=account_state, repos=repos,
         clock=clock, market=market, reconciliation=reconciliation,
         plan=GuardianPlan(cancel_orders_on_wide_spread=settings.guardian_cancel_orders_on_wide_spread),
     )  # fmt: skip
@@ -267,15 +265,11 @@ def build_container(
     heartbeat = Heartbeat(events=events, clock=clock)
     supervisor = Supervisor(
         accounts=accounts, positions=positions, market=market, risk=risk, execution=execution,
-        reconciliation=reconciliation, autonomy=autonomy, db=db, scheduler=scheduler, repos=repos, events=events,
+        reconciliation=reconciliation, account_state=account_state, db=db, scheduler=scheduler, repos=repos, events=events,
         clock=clock,
     )  # fmt: skip
-    promotion = PromotionService(
-        accounts=accounts, autonomy=autonomy, supervisor=supervisor, repos=repos, clock=clock,
-        validation_dir=REPO_ROOT / "exports" / "validation",
-    )  # fmt: skip
     why = WhyNoTradeService(
-        accounts=accounts, autonomy=autonomy, risk=risk, guardian=guardian, repos=repos, clock=clock
+        accounts=accounts, account_state=account_state, risk=risk, guardian=guardian, repos=repos, clock=clock
     )  # fmt: skip
     readiness = ReadinessCollector(
         accounts=accounts, positions=positions, market=market, risk=risk, execution=execution,
@@ -285,41 +279,37 @@ def build_container(
 
     close_all = CloseAllService(
         accounts=accounts, positions=positions, execution=execution, reconciliation=reconciliation,
-        effective_mode=autonomy.effective_mode, repos=repos, events=events, clock=clock,
+        effective_state=account_state.effective, repos=repos, events=events, clock=clock,
     )  # fmt: skip
     startup = StartupService(
         accounts=accounts, positions=positions, market=market, risk=risk, execution=execution,
-        reconciliation=reconciliation, autonomy=autonomy, guardian=guardian, strategy=strategy, supervisor=supervisor,
+        reconciliation=reconciliation, account_state=account_state, guardian=guardian, strategy=strategy, supervisor=supervisor,
         heartbeat=heartbeat, db=db, events=events, clock=clock,
     )  # fmt: skip
 
-    autopilot = Autopilot(
-        target=AutonomyMode(settings.autopilot_target),
-        accounts=accounts,
-        autonomy=autonomy,
-        startup=startup,
-        clock=clock,
-    )
+    autopilot = Autopilot(accounts=accounts, account_state=account_state, startup=startup, clock=clock)
 
     live_metrics = LiveMetricsService(
         accounts=accounts, market=market, execution=execution, repos=repos, events=events, clock=clock
     )
 
     system_center = SystemCenterService(
-        execution=execution, accounts=accounts, providers=providers, reconciliation=reconciliation, autonomy=autonomy,
+        execution=execution, accounts=accounts, providers=providers, reconciliation=reconciliation, account_state=account_state,
         clock=clock, core_status=supervisor.status, workers_alive=lambda: WORKERS.alive,
         registry_path=REPO_ROOT / "var" / "launcher" / "terminals.json", events_dir=REPO_ROOT / "var" / "launcher",
     )  # fmt: skip
 
-    autonomy.wire(readiness=readiness, halt_agents=execution.halt_agents)
+    account_state.wire(readiness=readiness, halt_agents=execution.halt_agents)
     risk.wire(
-        autonomy_permits_entries=autonomy.permits_entries, halted=autonomy.halted, degraded=supervisor.degraded_for
+        autonomy_permits_entries=account_state.permits_entries,
+        halted=account_state.halted,
+        degraded=supervisor.degraded_for,
     )
 
     return Container(
         settings=settings, clock=clock, db=db, repos=repos, events=events, audit=audit, credentials=credentials,
-        accounts=accounts, tick_writer=tick_writer, market=market, positions=positions, news=news, autonomy=autonomy,
+        accounts=accounts, tick_writer=tick_writer, market=market, positions=positions, news=news, account_state=account_state,
         agent_link=agent_link, ea_server=ea_server, execution=execution, risk=risk, providers=providers, reconciliation=reconciliation,
-        journal=journal, strategy=strategy, strategy_s02=strategy_s02, position_manager=position_manager, guardian=guardian, promotion=promotion, why=why, close_all=close_all, live_metrics=live_metrics, startup=startup, autopilot=autopilot, scheduler=scheduler, heartbeat=heartbeat,
+        journal=journal, strategy=strategy, strategy_s02=strategy_s02, position_manager=position_manager, guardian=guardian, why=why, close_all=close_all, live_metrics=live_metrics, startup=startup, autopilot=autopilot, scheduler=scheduler, heartbeat=heartbeat,
         supervisor=supervisor, readiness=readiness, system_center=system_center,
     )  # fmt: skip

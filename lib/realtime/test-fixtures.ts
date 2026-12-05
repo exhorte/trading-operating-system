@@ -6,9 +6,9 @@
 import type {
   Account,
   AccountSnapshot,
-  AccountState,
+  AccountLiveState,
+  AccountStateOverview,
   AgentStatus,
-  AutonomyOverview,
   CockpitEvent,
   EventPayloads,
   EventType,
@@ -226,7 +226,7 @@ export function command(commandId: string, overrides: Partial<ExecutionCommand> 
     fingerprint: "f",
     state: "PENDING",
     route: "automatic",
-    mode: "OBSERVE",
+    mode: "AUTONOMOUS",
     createdAt: T0,
     expiresAt: T0,
     sentAt: null,
@@ -244,7 +244,7 @@ export function command(commandId: string, overrides: Partial<ExecutionCommand> 
   };
 }
 
-export function accountState(overrides: Partial<AccountState> = {}): AccountState {
+export function accountLive(overrides: Partial<AccountLiveState> = {}): AccountLiveState {
   return {
     snapshot: snapshot(),
     positions: [],
@@ -257,12 +257,16 @@ export function accountState(overrides: Partial<AccountState> = {}): AccountStat
   };
 }
 
-export function autonomy(overrides: Partial<AutonomyOverview> = {}): AutonomyOverview {
+export function accountState(overrides: Partial<AccountStateOverview> = {}): AccountStateOverview {
   return {
-    state: { mode: "OBSERVE", since: T0, leaseUntil: null, haltedReason: null, lastTransition: null },
-    ceiling: "OBSERVE",
-    effectiveMode: "OBSERVE",
+    status: { state: "AUTONOMOUS", since: T0, haltedReason: null, lastTransition: null },
+    state: "AUTONOMOUS",
+    stateReason: null,
     activeAccountId: "exness-1000001",
+    realMoney: false,
+    resumedInThisProcess: false,
+    entriesPermitted: false,
+    entriesReason: "the readiness checks have not been evaluated yet",
     readiness: null,
     ...overrides,
   };
@@ -299,10 +303,10 @@ export function snapshotFrame(overrides: Partial<EventPayloads["system.snapshot"
     version: "0.1.0",
     activeAccountId: a.id,
     accounts: [a],
-    autonomy: autonomy(),
+    accountState: accountState(),
     health: health(),
     calendar: { releases: [], syncedAt: T0 },
-    accountStates: { [a.id]: accountState() },
+    accountStates: { [a.id]: accountLive() },
     ...overrides,
   });
 }

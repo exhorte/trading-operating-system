@@ -8,7 +8,7 @@ import pytest
 
 from tests.support.core import Core, make_ready_core
 from tests.support.harness import Harness
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
+from trading_os.domain.account_state.state import ExecutionRoute
 from trading_os.domain.execution.commands import CommandKind, CommandState, ExecutionCommand, ExecutionRequest
 from trading_os.domain.execution.idempotency import request_fingerprint
 from trading_os.domain.execution.trace import command_trace
@@ -40,14 +40,14 @@ async def opened_by_the_core(
     now = core.h.clock.now()
     command = ExecutionCommand(
         request=request, fingerprint=request_fingerprint(request), state=CommandState.RECONCILED,
-        route=ExecutionRoute.AUTOMATIC, mode=AutonomyMode.ARMED, created_at=now, expires_at=now,
+        route=ExecutionRoute.AUTOMATIC, mode="AUTONOMOUS", created_at=now, expires_at=now,
         completed_at=now, broker_position_id=position_id, filled_volume=volume, average_price=1.1000,
     )  # fmt: skip
     assert await core.h.repos.execution.insert(command, now)
 
 
-async def rig(h: Harness, mode: AutonomyMode = AutonomyMode.ARMED) -> Core:
-    core = await make_ready_core(h, top=mode, calendar=True)
+async def rig(h: Harness, *, halted: bool = False) -> Core:
+    core = await make_ready_core(h, halted=halted, calendar=True)
     await core.register_agent(capabilities=CAPS)
     return core
 
@@ -125,8 +125,8 @@ async def test_before_plus_one_r_nothing_is_asked(h: Harness) -> None:
     assert await core.c.position_manager.run() == 0
 
 
-async def test_in_observe_the_plan_is_shown_and_no_command_is_created(h: Harness) -> None:
-    core = await rig(h, AutonomyMode.OBSERVE)
+async def test_when_halted_the_plan_is_shown_and_no_command_is_created(h: Harness) -> None:
+    core = await rig(h, halted=True)
     await opened_by_the_core(core)
     await place_position(core, bid=1.1010)
     assert await core.c.position_manager.run() == 0
@@ -141,7 +141,6 @@ async def test_outside_the_trading_windows_a_managed_position_is_closed(h: Harne
     await place_position(core, bid=1.1005)
     core.h.clock.advance(hours=6)  # 14:00 New York, past the lunch, no window open
     await core.cycle()
-    await core.c.autonomy.arm(AutonomyMode.ARMED)  # the 30-minute lease lapsed meanwhile: a human renews it
     assert await core.c.position_manager.run() == 1
     command = await core.h.repos.execution.get("pm-flat_outside_window-987-1")
     assert command is not None and command.request.kind is CommandKind.CLOSE
@@ -162,7 +161,6 @@ async def test_a_position_is_flattened_at_the_end_of_the_window_of_the_strategy_
         hours=1, minutes=55
     )  # the harness starts at 08:00 New York (12:00 UTC, EDT) → 09:55 after the cycle below
     await core.cycle()
-    await core.c.autonomy.arm(AutonomyMode.ARMED)
     submitted = await core.c.position_manager.run()
     command = await core.h.repos.execution.get("pm-flat_end_of_window-987-1")
     if closes:
@@ -178,7 +176,6 @@ async def test_a_resting_limit_order_of_ours_is_withdrawn_when_the_window_is_ove
     core.h.clock.advance(hours=6)
     core.terminal.set_quote(SYMBOL, 1.1005, 1.10054)
     await core.cycle()
-    await core.c.autonomy.arm(AutonomyMode.ARMED)
     assert await core.c.position_manager.run() == 1
     (line,) = wire_lines(core, "execution.cancel")
     assert line["orderId"] == "55"

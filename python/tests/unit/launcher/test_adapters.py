@@ -249,6 +249,24 @@ class TestHttp:
         assert health.execution_mode == "OFF"
         assert health.autopilot_active is True
 
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (["TRADING_MODE=CONFIRM est lu sans effet"], ("TRADING_MODE=CONFIRM est lu sans effet",)),
+            (None, ()),
+            ("TRADING_MODE", ()),
+            ([1, "AUTOPILOT_TARGET=ARMED", ""], ("AUTOPILOT_TARGET=ARMED",)),
+        ],
+    )
+    def test_the_settings_read_without_effect_are_kept_as_words_only(
+        self, value: object, expected: tuple[str, ...]
+    ) -> None:
+        """ADR 0044: ``ignoredSettings`` — a list of sentences; anything else is dropped, never breaks the health."""
+        body = {**self.HEALTH, "ignoredSettings": value}
+        probe = self.probe(httpx.MockTransport(lambda request: httpx.Response(200, json=body)))
+        health = probe.core_health("http://127.0.0.1:8000/x")
+        assert health is not None and health.ignored_settings == expected
+
     def test_a_core_that_does_not_report_them_gives_none_not_zero(self) -> None:
         probe = self.probe(httpx.MockTransport(lambda request: httpx.Response(200, json=self.HEALTH)))
         health = probe.core_health("http://127.0.0.1:8000/x")

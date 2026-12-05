@@ -5,8 +5,7 @@ import { describeOpportunity, groupReasons, headlineTone, SOURCE_LABEL } from ".
 function why(changes: Partial<WhyNoTrade> = {}): WhyNoTrade {
   return {
     accountId: "acc",
-    mode: "ARMED",
-    ceiling: "AUTONOMOUS",
+    state: "AUTONOMOUS",
     headline: "nothing blocks a trade: waiting for a setup",
     realOrdersPossible: true,
     reasons: [],
@@ -24,8 +23,8 @@ describe("headlineTone", () => {
     expect(headlineTone(why({ realOrdersPossible: false }))).toBe("muted");
   });
 
-  it("is a warning when only a human confirmation stands in the way (CONFIRM)", () => {
-    expect(headlineTone(why({ reasons: [reason("mode", false, "mode_confirm")] }))).toBe("warning");
+  it("is a warning when something blocks the entries for now (a red check)", () => {
+    expect(headlineTone(why({ reasons: [reason("readiness", true, "heartbeat")] }))).toBe("warning");
   });
 
   it("is positive when nothing at all blocks", () => {
@@ -38,7 +37,7 @@ describe("groupReasons", () => {
     const groups = groupReasons([
       reason("strategy", false, "a"),
       reason("risk", true, "b"),
-      reason("mode", true, "c"),
+      reason("state", true, "c"),
       reason("guardian", false, "d"),
     ]);
     expect(groups.blocking.map((r) => r.code)).toEqual(["b", "c"]);
@@ -74,6 +73,6 @@ describe("describeOpportunity", () => {
 
 describe("SOURCE_LABEL", () => {
   it("names every source the core can give", () => {
-    expect(Object.keys(SOURCE_LABEL).sort()).toEqual(["guardian", "mode", "readiness", "risk", "strategy"]);
+    expect(Object.keys(SOURCE_LABEL).sort()).toEqual(["guardian", "readiness", "risk", "state", "strategy"]);
   });
 });

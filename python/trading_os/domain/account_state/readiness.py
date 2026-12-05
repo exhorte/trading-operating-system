@@ -1,5 +1,5 @@
-"""Autonomy readiness (mission § 25): before ARMED or AUTONOMOUS every critical condition must hold.
-A single failed critical check means ``AUTONOMY = BLOCKED``.
+"""Readiness (mission § 25): the sixteen critical conditions the entries wait for (ADR 0044). A single failed critical check
+blocks the new entries; it does not change the account's state (AUTONOMOUS or HALTED).
 
 The services gather ``ReadinessFacts`` (plain booleans plus a one-line detail each); this module maps them to the
 sixteen checks and aggregates. Keeping it a pure mapping makes « why is autonomy blocked? » a unit-testable answer.

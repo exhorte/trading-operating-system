@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
+from trading_os.domain.account_state.state import ExecutionRoute
 from trading_os.domain.execution.commands import (
     CommandKind,
     CommandState,
@@ -153,7 +153,7 @@ def command_for(req: ExecutionRequest) -> ExecutionCommand:
         fingerprint=request_fingerprint(req),
         state=CommandState.PENDING,
         route=ExecutionRoute.CONFIRM,
-        mode=AutonomyMode.CONFIRM,
+        mode="AUTONOMOUS",
         created_at=NOW,
         expires_at=NOW + timedelta(seconds=60),
     )

@@ -6,19 +6,19 @@
 import type { Opportunity, Reason, WhyNoTrade } from "@/lib/api/generated";
 
 export const SOURCE_LABEL: Record<Reason["source"], string> = {
-  mode: "Mode",
+  state: "État",
   guardian: "Gardien",
   risk: "Risque",
   readiness: "Préparation",
   strategy: "Stratégie",
 };
 
-/** The tone of the headline: nothing blocks (profit), something waits for a human (warning), a real order cannot leave (muted). */
+/** The tone of the headline: nothing blocks (profit), something blocks the entries for now (warning), a real order cannot leave (muted). */
 export function headlineTone(why: WhyNoTrade): "profit" | "warning" | "muted" {
   if (!why.realOrdersPossible) {
     return "muted";
   }
-  return why.reasons.some((reason) => reason.source === "mode") ? "warning" : "profit";
+  return why.reasons.some((reason) => reason.blocking) ? "warning" : "profit";
 }
 
 export interface ReasonGroups {

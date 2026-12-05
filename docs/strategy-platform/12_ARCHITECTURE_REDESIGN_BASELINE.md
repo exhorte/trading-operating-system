@@ -84,7 +84,7 @@ non validé en exploitation · **PI** partiel · **NI** non implémenté · **DO
 | Schéma `research` | aucun code ne le lit ni ne l'écrit ; pas de `ALTER DEFAULT PRIVILEGES` (les tables suivantes auront besoin de droits explicites) ; statuts de déploiement limités à `created/running/suspended/stopped/failed` | D1, E2, G3 |
 | Banc de validation (ADR 0026) | jamais lancé sur de vraies bougies ; n'utilise pas le Risk Engine | remplacé (E3) |
 | Serveur MCP | lit la base directement (E8) | F3 |
-| Autonomie | l'échelle `OFF → … → AUTONOMOUS` vit encore ; chaque commande porte un `AutonomyMode` (`execution/commands.py`) | refonte ADR 0044 (lot K1) |
+| Autonomie | depuis K1-a (2026-12-05) : `AUTONOMOUS`/`HALTED` (`domain/account_state/`), plus d'échelle ; une commande porte l'état en texte | K1-b : passe complète sur le cockpit ; J1 : retrait des alias `410` |
 
 ---
 
@@ -104,7 +104,7 @@ sauvegarde planifiée. **Aucun de ces éléments n'est opérationnel**, même pa
 |---|---|---|
 | `docs/strategy-platform/02_TARGET_ARCHITECTURE.md`, `03_MIGRATION_PLAN.md` | remplacés par 09 et 10, eux-mêmes complétés par 13 et 21 | gardés comme histoire, bandeau |
 | Le tableau des lots de `10_MIGRATION_PLAN_V2.md` | remplacé par `21_IMPLEMENTATION_MASTER_PLAN.md` | bandeau vers 21 ; ses règles transverses restent |
-| Échelle des modes d'autonomie (ADR 0015, 0043) | ADR 0044 accepté | retrait au lot K1 |
+| Échelle des modes d'autonomie (ADR 0015, 0043) | ADR 0044 accepté, retirée du cœur au lot K1-a | alias `410` retirés au lot J1 |
 | `domain/validation/` (banc) | ADR 0047 | retrait après parité (E3) |
 | Tables héritées `envelopes`, `legacy_execution_commands`, `account_settings` | plus écrites | scripts manuels existants (`migrations/manual/`), sur accord |
 | Tables `backtest_*` / `holdout_*` de la vraie base | recherche close de la série 1 ; absentes des migrations du dépôt | suppression sur accord, après sauvegarde (J1) |

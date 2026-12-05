@@ -79,7 +79,7 @@ const REASONS: Record<string, string> = {
   IDENTITY_REFUSED: "L'agent refuse : identité du compte non conforme.",
   UNKNOWN: "Résultat inconnu : la commande reste à réconcilier, elle n'est jamais renvoyée.",
   AGENT_OBSERVE: "L'agent est compilé en OBSERVE : il n'envoie aucun ordre au courtier et refuse la commande.",
-  MODE_NOT_PERMITTING: "Le mode actuel (OFF, OBSERVE ou HALTED) n'envoie aucun ordre : la commande est refusée.",
+  MODE_NOT_PERMITTING: "Le compte est HALTED (ou réel, non repris dans ce processus) : la commande est refusée.",
   NOT_CLOSABLE: "Position non fermable par l'agent (placée à la main ou par un autre EA).",
   MISMATCH: "Exécutée selon l'agent, toujours ouverte selon MT5.",
 };

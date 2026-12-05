@@ -10,7 +10,6 @@ import pytest
 from tests.support.harness import Harness
 from tests.unit.services.test_accounts_service import exness
 from tests.unit.services.test_execution_service import LOGIN, FakeLink, Rig, make_rig, report, sent_command
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.events import (
     CommandReconciled,
     ExecutionReported,
@@ -57,7 +56,7 @@ async def h(db: Database) -> Harness:
 
 
 async def make(h: Harness) -> Env:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     assert isinstance(rig.link, FakeLink)
     rig.link.agent_id = f"mt5-execution-agent-{MAGIC}"
     recon = ReconciliationService(

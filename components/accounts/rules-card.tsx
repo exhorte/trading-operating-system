@@ -76,8 +76,8 @@ export function RulesCard({
             {commissionView.note}
           </span>
         </dd>
-        <dt className="text-muted-foreground">Plafond d&apos;autonomie</dt>
-        <dd className="text-foreground">{executionProfile.maxMode} — jamais au-dessus, quoi que le cœur reçoive</dd>
+        <dt className="text-muted-foreground">État du compte</dt>
+        <dd className="text-foreground">AUTONOMOUS ou HALTED — plus de plafond depuis l&apos;ADR 0044</dd>
         <dt className="text-muted-foreground">Limites écrites par toi</dt>
         <dd className={p.configured ? "text-foreground" : "text-warning"}>
           {p.configured ? "oui" : "pas encore — l'autonomie les exige (Settings)"}

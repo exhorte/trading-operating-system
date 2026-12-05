@@ -7,7 +7,6 @@ import pytest
 
 from tests.support.api import Api, create_second, open_api, quoted, review_body
 from tests.support.harness import Harness
-from trading_os.domain.autonomy.state import AutonomyMode
 
 pytestmark = pytest.mark.db
 
@@ -46,9 +45,7 @@ async def test_can_i_trade_answers_with_every_check_and_every_reason(api: Api) -
 
 
 async def test_a_sound_trade_is_approved_with_a_size_and_the_decision_is_on_record(h: Harness) -> None:
-    async with open_api(
-        h, top=AutonomyMode.CONFIRM
-    ) as api:  # OBSERVE approves nothing (the next test): a rung that may send an order
+    async with open_api(h) as api:  # AUTONOMOUS (a halted core approves nothing: the next test)
         await quoted(api)
         response = await api.post("/api/risk/evaluate", review_body(api))
         decision = response.json()
@@ -63,12 +60,13 @@ async def test_a_sound_trade_is_approved_with_a_size_and_the_decision_is_on_reco
         assert fetched.status_code == 200 and fetched.json() == decision
 
 
-async def test_while_the_system_only_observes_every_review_is_refused_and_recorded(api: Api) -> None:
-    await quoted(api)
-    decision = (await api.post("/api/risk/evaluate", review_body(api))).json()
-    assert decision["approved"] is False and "autonomy_not_permitting" in decision["reasons"]
-    assert decision["approvedVolume"] is None  # nothing can be approved where nothing may be executed
-    assert (await api.get(f"/api/risk/decisions/{decision['decisionId']}")).json()["approved"] is False
+async def test_while_the_system_is_halted_every_review_is_refused_and_recorded(h: Harness) -> None:
+    async with open_api(h, halted=True) as api:
+        await quoted(api)
+        decision = (await api.post("/api/risk/evaluate", review_body(api))).json()
+        assert decision["approved"] is False and {"system_halted", "autonomy_not_permitting"} & set(decision["reasons"])
+        assert decision["approvedVolume"] is None  # nothing can be approved where nothing may be executed
+        assert (await api.get(f"/api/risk/decisions/{decision['decisionId']}")).json()["approved"] is False
 
 
 async def test_a_refusal_is_a_decision_too_with_its_reasons_and_no_size(api: Api) -> None:

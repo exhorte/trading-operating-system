@@ -1,4 +1,4 @@
-"""The plan's ladder read on the repository's (ADR 0034), and the rules that read a close-all batch. Pure functions: no database."""
+"""The rules that read a close-all batch (ADR 0034). Pure functions: no database. (The plan's ladder went with ADR 0044.)"""
 
 from __future__ import annotations
 
@@ -8,9 +8,6 @@ from typing import Any
 import pytest
 
 from tests.support.builders import make_command
-from trading_os.domain.accounts.models import Environment
-from trading_os.domain.autonomy.plan_modes import PlanMode, ladder, plan_mode, rights
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.close_all import (
     VERIFY_GRACE,
     CloseAllAction,
@@ -30,54 +27,6 @@ from trading_os.domain.execution.commands import CommandState, ExecutionCommand
 from trading_os.domain.primitives import Side
 
 NOW = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
-M, E = AutonomyMode, Environment
-
-
-class TestThePlansLadder:
-    @pytest.mark.parametrize(
-        ("mode", "environment", "expected"),
-        [
-            (M.OFF, E.DEMO, PlanMode.OFF),
-            (M.OBSERVE, E.LIVE, PlanMode.OBSERVE),
-            (M.CONFIRM, E.DEMO, PlanMode.CONFIRM),
-            (M.CONFIRM, E.SIMULATED, PlanMode.CONFIRM),
-            (M.CONFIRM, E.LIVE, PlanMode.LIVE_CONFIRM),
-            (M.ARMED, E.DEMO, PlanMode.DEMO_AUTO),
-            (M.AUTONOMOUS, E.DEMO, PlanMode.DEMO_AUTO),
-            (M.ARMED, E.LIVE, PlanMode.LIVE_AUTO),
-            (M.AUTONOMOUS, E.LIVE, PlanMode.LIVE_AUTO),
-            (M.HALTED, E.LIVE, PlanMode.HALTED),
-        ],
-    )
-    def test_each_state_of_the_repository_has_one_name_in_the_plan(
-        self, mode: AutonomyMode, environment: Environment, expected: PlanMode
-    ) -> None:
-        assert plan_mode(mode, environment) is expected
-
-    def test_every_state_has_a_name_in_every_environment(self) -> None:
-        for mode in AutonomyMode:
-            for environment in Environment:
-                assert isinstance(plan_mode(mode, environment), PlanMode)
-
-    def test_the_rights_of_each_mode(self) -> None:
-        assert not rights(PlanMode.OBSERVE).sends_orders
-        confirm = rights(PlanMode.CONFIRM)
-        assert confirm.sends_orders and confirm.needs_human_confirmation and not confirm.real_money
-        live_confirm = rights(PlanMode.LIVE_CONFIRM)
-        assert live_confirm.sends_orders and live_confirm.needs_human_confirmation and live_confirm.real_money
-        demo_auto = rights(PlanMode.DEMO_AUTO)
-        assert demo_auto.sends_orders and demo_auto.needs_green_readiness and not demo_auto.real_money
-        live_auto = rights(PlanMode.LIVE_AUTO)
-        assert live_auto.needs_green_readiness and live_auto.real_money and not live_auto.needs_human_confirmation
-        assert not rights(PlanMode.HALTED).sends_orders and not rights(PlanMode.OFF).sends_orders
-
-    def test_the_ladder_drawn_for_an_account_follows_its_environment(self) -> None:
-        assert [r.mode for r in ladder(Environment.DEMO)] == [
-            PlanMode.OBSERVE,
-            PlanMode.CONFIRM,
-            PlanMode.DEMO_AUTO,
-        ]
-        assert [r.mode for r in ladder(Environment.LIVE)][1:] == [PlanMode.LIVE_CONFIRM, PlanMode.LIVE_AUTO]
 
 
 class TestTheIdsOfABatch:

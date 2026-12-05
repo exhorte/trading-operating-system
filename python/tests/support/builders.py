@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from trading_os.domain.account_state.state import ExecutionRoute
 from trading_os.domain.accounts.anti_tilt import GuardReason
 from trading_os.domain.accounts.models import Account, AccountType, Environment, Provider
 from trading_os.domain.accounts.profiles import ProfileParams, default_rules
 from trading_os.domain.accounts.rules_ledger import RuleVersion
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
 from trading_os.domain.execution.commands import CommandState, ExecutionCommand, ExecutionRequest
 from trading_os.domain.execution.idempotency import request_fingerprint
 from trading_os.domain.primitives import Side
@@ -123,7 +123,7 @@ def make_command(
         fingerprint=request_fingerprint(request),
         state=state,
         route=ExecutionRoute.CONFIRM,
-        mode=AutonomyMode.CONFIRM,
+        mode="AUTONOMOUS",
         created_at=NOW,
         expires_at=NOW + timedelta(seconds=60),
     )

@@ -1,5 +1,5 @@
-"""The execution engine against a real database: idempotency, the Risk Engine as the only way in, the route each autonomy
-mode takes, fail-closed persistence, and the discipline around UNKNOWN."""
+"""The execution engine against a real database: idempotency, the Risk Engine as the only way in, the route each state of the
+account takes (ADR 0044), fail-closed persistence, and the discipline around UNKNOWN."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ import pytest
 from tests.support.builders import make_decision, make_request
 from tests.support.harness import Harness
 from tests.unit.services.test_accounts_service import exness, service
+from trading_os.domain.account_state.state import AccountState, ExecutionRoute
 from trading_os.domain.accounts.models import Account
-from trading_os.domain.autonomy.state import AutonomyMode, ExecutionRoute
 from trading_os.domain.events import (
     ExecutionAcknowledged,
     ExecutionCommandCreated,
@@ -24,7 +24,8 @@ from trading_os.domain.events import (
     ExecutionUnknown,
 )
 from trading_os.domain.execution.agent import AgentStatus
-from trading_os.domain.execution.commands import CommandKind, CommandState, ExecutionRequest
+from trading_os.domain.execution.commands import CommandKind, CommandState, ExecutionCommand, ExecutionRequest
+from trading_os.domain.execution.idempotency import request_fingerprint
 from trading_os.domain.execution.reasons import RejectCode
 from trading_os.domain.risk.decision import RiskDecision
 from trading_os.infrastructure.database.pool import Database
@@ -86,7 +87,7 @@ class Rig:
     execution: ExecutionService
     link: FakeLink
     account: Account
-    mode: dict[str, AutonomyMode]
+    mode: dict[str, AccountState]
     halted: dict[str, bool]
 
     async def approved(self, **overrides: object) -> RiskDecision:
@@ -105,13 +106,24 @@ class Rig:
             **overrides,
         )
 
+    async def legacy_pending(self, command_id: str, decision: RiskDecision | None) -> ExecutionCommand:
+        """A command written before ADR 0044 that waited, PENDING, for a person to confirm it."""
+        now = self.h.clock.now()
+        request = self.request(command_id, decision, expires_at=now + timedelta(seconds=60))
+        command = ExecutionCommand(
+            request=request, fingerprint=request_fingerprint(request), state=CommandState.PENDING,
+            route=ExecutionRoute.CONFIRM, mode="CONFIRM", created_at=now, expires_at=now + timedelta(seconds=60),
+        )  # fmt: skip
+        assert await self.h.repos.execution.insert(command, now)
+        return command
+
 
 @pytest.fixture
 async def h(db: Database) -> Harness:
     return Harness.create(db)
 
 
-async def make_rig(h: Harness, mode: AutonomyMode = AutonomyMode.CONFIRM) -> Rig:
+async def make_rig(h: Harness, mode: AccountState = AccountState.AUTONOMOUS) -> Rig:
     accounts = service(h)
     created = await accounts.create(exness())
     await accounts.connect(created.id)
@@ -124,7 +136,7 @@ async def make_rig(h: Harness, mode: AutonomyMode = AutonomyMode.CONFIRM) -> Rig
     execution = ExecutionService(
         accounts=accounts, repos=h.repos, events=h.events, clock=h.clock, link=link,
         senders={ExecutionRoute.CONFIRM: ea, ExecutionRoute.AUTOMATIC: ea},
-        effective_mode=lambda account: holder["mode"], halted=lambda: halted["on"],
+        effective_state=lambda account: holder["mode"], halted=lambda: halted["on"],
     )  # fmt: skip
     return Rig(h, accounts, execution, link, created, holder, halted)
 
@@ -132,10 +144,8 @@ async def make_rig(h: Harness, mode: AutonomyMode = AutonomyMode.CONFIRM) -> Rig
 # ------------------------------------------------------------------------------------------------------ routes
 
 
-@pytest.mark.parametrize("mode", [AutonomyMode.OBSERVE, AutonomyMode.OFF, AutonomyMode.HALTED])
-async def test_a_mode_that_sends_no_order_refuses_the_command_with_a_code_and_sends_nothing_anywhere(
-    h: Harness, mode: AutonomyMode
-) -> None:
+async def test_a_halted_account_refuses_the_command_with_a_code_and_sends_nothing_anywhere(h: Harness) -> None:
+    mode = AccountState.HALTED
     rig = await make_rig(h, mode)
     decision = await rig.approved()
     for automatic in (True, False):  # the strategy pipeline and a human gesture alike (ADR 0041: no simulated outcome)
@@ -152,12 +162,18 @@ async def test_a_mode_that_sends_no_order_refuses_the_command_with_a_code_and_se
     assert not h.recorder.of(ExecutionReported) and not h.recorder.of(ExecutionCommandCreated)
 
 
-async def test_confirm_mode_holds_a_strategy_command_until_a_human_confirms(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.CONFIRM)
+async def test_an_automatic_command_goes_straight_to_the_agent_in_autonomous(h: Harness) -> None:
+    rig = await make_rig(h)
     decision = await rig.approved()
-    waiting = await rig.execution.submit(rig.request("cmd-conf-1", decision), automatic=True)
-    assert waiting.awaiting_confirmation and waiting.command.state is CommandState.PENDING
-    assert rig.link.lines == []
+    sent = await rig.execution.submit(rig.request("cmd-auto-1", decision), automatic=True)
+    assert sent.command.state is CommandState.SENT and sent.command.route is ExecutionRoute.AUTOMATIC
+    assert sent.command.mode == "AUTONOMOUS" and not sent.awaiting_confirmation and len(rig.link.lines) == 1
+
+
+async def test_a_pending_command_from_before_adr_0044_is_sent_when_a_person_confirms_it(h: Harness) -> None:
+    rig = await make_rig(h)
+    decision = await rig.approved()
+    await rig.legacy_pending("cmd-conf-1", decision)
 
     sent = await rig.execution.confirm("cmd-conf-1")
     assert sent.command.state is CommandState.SENT and len(rig.link.lines) == 1
@@ -166,8 +182,8 @@ async def test_confirm_mode_holds_a_strategy_command_until_a_human_confirms(h: H
     assert again.replayed and len(rig.link.lines) == 1
 
 
-async def test_a_human_gesture_in_confirm_mode_is_itself_the_confirmation(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.CONFIRM)
+async def test_a_human_gesture_is_sent_at_once(h: Harness) -> None:
+    rig = await make_rig(h)
     decision = await rig.approved()
     outcome = await rig.execution.submit(rig.request("cmd-human-1", decision))
     assert outcome.command.state is CommandState.SENT and not outcome.awaiting_confirmation
@@ -178,9 +194,9 @@ async def test_a_human_gesture_in_confirm_mode_is_itself_the_confirmation(h: Har
 
 
 async def test_an_unconfirmed_command_expires_and_cannot_be_confirmed_late(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.CONFIRM)
+    rig = await make_rig(h)
     decision = await rig.approved()
-    await rig.execution.submit(rig.request("cmd-late-1", decision), automatic=True)
+    await rig.legacy_pending("cmd-late-1", decision)
     h.clock.advance(seconds=61)
     outcome = await rig.execution.confirm("cmd-late-1")
     assert outcome.command.state is CommandState.EXPIRED
@@ -189,9 +205,9 @@ async def test_an_unconfirmed_command_expires_and_cannot_be_confirmed_late(h: Ha
 
 
 async def test_a_command_can_be_cancelled_only_before_it_is_sent(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.CONFIRM)
+    rig = await make_rig(h)
     decision = await rig.approved()
-    await rig.execution.submit(rig.request("cmd-can-1", decision), automatic=True)
+    await rig.legacy_pending("cmd-can-1", decision)
     assert (await rig.execution.cancel("cmd-can-1")).state is CommandState.CANCELLED
     decision2 = await rig.approved()
     await rig.execution.submit(rig.request("cmd-can-2", decision2))
@@ -204,7 +220,7 @@ async def test_a_command_can_be_cancelled_only_before_it_is_sent(h: Harness) -> 
 
 
 async def test_the_same_command_id_never_sends_twice(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     decision = await rig.approved()
     request = rig.request("cmd-idem-1", decision)
     first = await rig.execution.submit(request, automatic=True)
@@ -233,7 +249,7 @@ async def rejected_codes(
 
 
 async def test_no_order_without_an_approved_decision_that_matches_it(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     assert await rejected_codes(rig, "cmd-rej-1", None) == {RejectCode.RISK_NOT_APPROVED}
     refused = await rig.approved(approved=False, reasons=["news_restriction"])
     assert RejectCode.RISK_NOT_APPROVED in await rejected_codes(rig, "cmd-rej-2", refused)
@@ -248,7 +264,7 @@ async def test_no_order_without_an_approved_decision_that_matches_it(h: Harness)
 
 
 async def test_a_stop_loss_is_mandatory_and_a_limit_order_needs_an_agent_that_announces_it(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     decision = await rig.approved()
     assert RejectCode.STOP_REQUIRED in await rejected_codes(rig, "cmd-stop-1", decision, stop_loss=None)
     # ADR 0023: a limit order is carried, but only to an agent that says it can place one (agent 1.11 says nothing)
@@ -261,7 +277,7 @@ async def test_a_stop_loss_is_mandatory_and_a_limit_order_needs_an_agent_that_an
 
 
 async def test_the_account_must_be_the_one_really_attached(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     decision = await rig.approved()
     other = await rig.accounts.create(exness(login=7_000_007, terminal_path="C:/MT5/other"))
     terminal = h.terminal(rig.account)
@@ -275,7 +291,7 @@ async def test_the_account_must_be_the_one_really_attached(h: Harness) -> None:
 
 
 async def test_unknown_and_disconnected_accounts_are_refused(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     decision = await rig.approved()
     ghost = make_request("cmd-ghost-1", account_id="no-such-account", risk_decision_id=decision.decision_id)
     outcome = await rig.execution.submit(ghost, automatic=True)
@@ -287,7 +303,7 @@ async def test_unknown_and_disconnected_accounts_are_refused(h: Harness) -> None
 
 
 async def test_trading_switch_halt_and_missing_agent_are_refused(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     decision = await rig.approved()
     await rig.accounts.set_trading_enabled(rig.account.id, False)
     assert RejectCode.TRADING_DISABLED in await rejected_codes(rig, "cmd-gate-1", decision)
@@ -307,8 +323,8 @@ async def test_trading_switch_halt_and_missing_agent_are_refused(h: Harness) -> 
 async def test_a_halted_system_still_sends_a_human_closing_and_cancelling_and_nothing_else(h: Harness) -> None:
     """ADR 0033: HALTED stops new risk, not the way out. By hand a close and a cancel reach the agent; an opening, a stop move and every
     automatic command are refused, as before."""
-    rig = await make_rig(h, AutonomyMode.ARMED)
-    rig.mode["mode"] = AutonomyMode.HALTED
+    rig = await make_rig(h)
+    rig.mode["mode"] = AccountState.HALTED
     rig.halted["on"] = True
     rig.link.capabilities = ["ping", "halt", "modify", "close", "cancel"]
     decision = await rig.approved()
@@ -364,7 +380,7 @@ async def test_a_halted_system_still_sends_a_human_closing_and_cancelling_and_no
 
 
 async def test_the_agents_local_halt_does_not_stop_a_human_exit_either(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     rig.link.capabilities = ["ping", "halt", "close", "cancel"]
     rig.link.halted = True  # the agent's own kill switch, set on the chart or by the core
     decision = await rig.approved()
@@ -393,10 +409,10 @@ async def test_the_agents_local_halt_does_not_stop_a_human_exit_either(h: Harnes
     assert automatic_close.command.state is CommandState.REJECTED
 
 
-@pytest.mark.parametrize("mode", [AutonomyMode.OFF, AutonomyMode.OBSERVE])
-async def test_a_human_closing_reaches_the_agent_in_off_and_observe_too(h: Harness, mode: AutonomyMode) -> None:
-    """ADR 0034: the way out is never closed by the mode. A closing issued by a human gesture goes to the agent in OFF and OBSERVE
-    like in CONFIRM and HALTED; without an agent that can close it is refused for that reason — not silently recorded as if it had worked."""
+async def test_a_human_closing_reaches_the_agent_while_halted_too(h: Harness) -> None:
+    """ADR 0033, 0034: the way out is never closed by the state. A closing issued by a human gesture goes to the agent in HALTED as in
+    AUTONOMOUS; without an agent that can close it is refused for that reason — not silently recorded as if it had worked."""
+    mode = AccountState.HALTED
     rig = await make_rig(h, mode)
     rig.link.capabilities = ["ping", "halt", "close", "cancel"]
     outcome = await rig.execution.submit(
@@ -419,10 +435,8 @@ async def test_a_human_closing_reaches_the_agent_in_off_and_observe_too(h: Harne
     assert RejectCode.AGENT_CAPABILITY_MISSING in {r.code for r in refused.rejections}
 
 
-@pytest.mark.parametrize("mode", [AutonomyMode.OFF, AutonomyMode.OBSERVE])
-async def test_an_automatic_closing_still_follows_the_mode_only_the_human_gesture_opens_the_way(
-    h: Harness, mode: AutonomyMode
-) -> None:
+async def test_an_automatic_closing_still_follows_the_state_only_the_human_gesture_opens_the_way(h: Harness) -> None:
+    mode = AccountState.HALTED
     rig = await make_rig(h, mode)
     rig.link.capabilities = ["ping", "halt", "close", "cancel"]
     outcome = await rig.execution.submit(
@@ -437,7 +451,7 @@ async def test_an_automatic_closing_still_follows_the_mode_only_the_human_gestur
 
 
 async def test_the_disable_trading_switch_stops_risk_not_the_way_out(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.CONFIRM)
+    rig = await make_rig(h)
     rig.link.capabilities = ["ping", "halt", "close", "cancel", "modify"]
     await rig.accounts.set_trading_enabled(rig.account.id, False)
     close = await rig.execution.submit(
@@ -456,7 +470,7 @@ async def test_the_disable_trading_switch_stops_risk_not_the_way_out(h: Harness)
 
 
 async def test_only_the_active_account_receives_automatic_commands(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     second = await rig.accounts.create(exness(login=8_000_008, terminal_path="C:/MT5/second"))
     assert (
         rig.accounts.active_account_id == rig.account.id
@@ -472,7 +486,7 @@ async def test_only_the_active_account_receives_automatic_commands(h: Harness) -
 
 
 async def test_commands_the_agent_cannot_handle_are_refused_not_sent_into_the_void(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     outcome = await rig.execution.submit(
         make_request("cmd-close-1", account_id=rig.account.id, kind=CommandKind.CLOSE, position_id="777"),
         automatic=True,
@@ -485,7 +499,7 @@ async def test_commands_the_agent_cannot_handle_are_refused_not_sent_into_the_vo
 
 
 async def test_nothing_is_sent_when_the_command_cannot_be_recorded(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     decision = await rig.approved()
 
     async def broken(command: object, at: object) -> bool:
@@ -499,7 +513,7 @@ async def test_nothing_is_sent_when_the_command_cannot_be_recorded(h: Harness, m
 
 
 async def test_an_agent_that_cannot_be_reached_at_send_time_leaves_a_failed_unsent_command(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     decision = await rig.approved()
     rig.link.deliver = False  # registered, but the write fails
     outcome = await rig.execution.submit(rig.request("cmd-down-1", decision), automatic=True)
@@ -528,7 +542,7 @@ async def sent_command(rig: Rig, command_id: str) -> None:
 
 
 async def test_ack_then_fill_walks_the_happy_path(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     await sent_command(rig, "cmd-ok-1")
     await rig.execution.on_ack(LOGIN, ExecutionAck(account_id=LOGIN, command_id="cmd-ok-1", status="ACCEPTED"))
     assert (await rig.execution.get("cmd-ok-1")).state is CommandState.ACKNOWLEDGED  # type: ignore[union-attr]
@@ -550,7 +564,7 @@ async def test_ack_then_fill_walks_the_happy_path(h: Harness) -> None:
 async def test_every_success_report_of_the_agent_takes_the_command_to_executed(h: Harness, status: str) -> None:
     """ADR 0029: a resting LIMIT order, a stop move, a close and a cancel are reported with their own words, and each one means
     « the broker did it » — none of them is ignored and left to time out into UNKNOWN."""
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     command_id = f"cmd-{status.lower()}-1"
     await sent_command(rig, command_id)
     await rig.execution.on_ack(LOGIN, ExecutionAck(account_id=LOGIN, command_id=command_id, status="ACCEPTED"))
@@ -578,14 +592,14 @@ def test_the_wire_reads_the_reports_the_1_12_agent_writes() -> None:
 
 
 async def test_a_final_report_that_overtakes_a_lost_ack_still_settles_the_command(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     await sent_command(rig, "cmd-ovr-1")
     await rig.execution.on_report(LOGIN, report("cmd-ovr-1", "FILLED", filled_volume=0.05, average_price=1.1))
     assert (await rig.execution.get("cmd-ovr-1")).state is CommandState.EXECUTED  # type: ignore[union-attr]
 
 
 async def test_the_agent_refusing_the_order_is_recorded_with_its_code(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     await sent_command(rig, "cmd-ref-1")
     await rig.execution.on_ack(
         LOGIN,
@@ -597,7 +611,7 @@ async def test_the_agent_refusing_the_order_is_recorded_with_its_code(h: Harness
 
 
 async def test_an_ambiguous_broker_answer_is_unknown_never_failed(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     for index, (retcode, detail) in enumerate(
         [
             ("10012", "request timed out"),
@@ -614,7 +628,7 @@ async def test_an_ambiguous_broker_answer_is_unknown_never_failed(h: Harness) ->
 
 
 async def test_a_definite_refusal_is_a_real_failure(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     await sent_command(rig, "cmd-fail-1")
     await rig.execution.on_report(LOGIN, report("cmd-fail-1", "FAILED", broker_retcode="10019", detail="no money"))
     assert (await rig.execution.get("cmd-fail-1")).state is CommandState.FAILED  # type: ignore[union-attr]
@@ -624,7 +638,7 @@ async def test_a_definite_refusal_is_a_real_failure(h: Harness) -> None:
 
 
 async def test_unknown_only_leaves_through_reconciliation_and_never_replays(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     await sent_command(rig, "cmd-unk-1")
     await rig.execution.on_report(LOGIN, report("cmd-unk-1", "FAILED", broker_retcode="10012", detail="timeout"))
     lines_before = len(rig.link.lines)
@@ -640,7 +654,7 @@ async def test_unknown_only_leaves_through_reconciliation_and_never_replays(h: H
 
 
 async def test_the_agent_reconciliation_message_resolves_or_keeps_the_doubt(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     await sent_command(rig, "cmd-rec-1")
     await rig.execution.sweep()
     h.clock.advance(seconds=20)
@@ -664,7 +678,7 @@ async def test_the_agent_reconciliation_message_resolves_or_keeps_the_doubt(h: H
 
 
 async def test_silence_after_the_send_becomes_unknown_not_failed(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     await sent_command(rig, "cmd-sil-1")
     assert await rig.execution.sweep() == 0  # not yet
     h.clock.advance(seconds=16)
@@ -680,10 +694,9 @@ async def test_silence_after_the_send_becomes_unknown_not_failed(h: Harness) -> 
 
 
 async def test_a_restart_never_replays_what_may_have_reached_the_broker(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.CONFIRM)
+    rig = await make_rig(h)
     decision = await rig.approved()
-    await rig.execution.submit(rig.request("cmd-boot-1", decision), automatic=True)  # PENDING, unconfirmed
-    rig.mode["mode"] = AutonomyMode.ARMED
+    await rig.legacy_pending("cmd-boot-1", decision)  # PENDING, unconfirmed
     await sent_command(rig, "cmd-boot-2")  # SENT
     lines = len(rig.link.lines)
     assert await rig.execution.recover() == 2
@@ -693,7 +706,7 @@ async def test_a_restart_never_replays_what_may_have_reached_the_broker(h: Harne
 
 
 async def test_a_command_in_doubt_blocks_disconnecting_the_account(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     rig.accounts.add_guard(rig.execution.guard)
     await sent_command(rig, "cmd-guard-1")
     with pytest.raises(Conflict) as caught:
@@ -705,7 +718,7 @@ async def test_a_command_in_doubt_blocks_disconnecting_the_account(h: Harness) -
 
 
 async def test_halting_reaches_every_connected_agent(h: Harness) -> None:
-    rig = await make_rig(h, AutonomyMode.ARMED)
+    rig = await make_rig(h)
     assert await rig.execution.halt_agents("critical error") == 1
     assert rig.link.halts == [(LOGIN, "critical error")]
     rig.link.connected = False

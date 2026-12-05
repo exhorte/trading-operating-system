@@ -44,6 +44,16 @@ export interface AccountIdentification {
   needsConfirmation: boolean;
   summary: string;
 }
+/** What the core holds in memory about one connected account. */
+export interface AccountLiveState {
+  snapshot: AccountSnapshot | null;
+  positions: Position[];
+  orders: PendingOrder[];
+  quotes: Tick[];
+  risk: RiskStatus | null;
+  agent: AgentStatus | null;
+  commands: ExecutionCommand[];
+}
 /** The configuration screen's facts about the selected account — never a secret (the terminal keeps the password, ADR 0013). */
 export interface AccountPanel {
   accountId: string;
@@ -64,7 +74,6 @@ export interface AccountPanel {
   tradingEnabled: boolean;
   agentConnected: boolean;
   agentTradable: boolean | null;
-  ceiling: AutonomyMode;
 }
 export interface AccountProfile {
   accountId: string;
@@ -132,15 +141,23 @@ export interface AccountSnapshot {
   tradeExpert: boolean | null;
   observedAt: string;
 }
-/** What the core holds in memory about one connected account. */
-export interface AccountState {
-  snapshot: AccountSnapshot | null;
-  positions: Position[];
-  orders: PendingOrder[];
-  quotes: Tick[];
-  risk: RiskStatus | null;
-  agent: AgentStatus | null;
-  commands: ExecutionCommand[];
+export type AccountState = "AUTONOMOUS" | "HALTED";
+export interface AccountStateOverview {
+  status: AccountStateStatus;
+  state: AccountState;
+  stateReason: string | null;
+  activeAccountId: string | null;
+  realMoney: boolean;
+  resumedInThisProcess: boolean;
+  entriesPermitted: boolean;
+  entriesReason: string;
+  readiness: ReadinessReport | null;
+}
+export interface AccountStateStatus {
+  state: AccountState;
+  since: string;
+  haltedReason: string | null;
+  lastTransition: Transition | null;
 }
 export type AccountStatus = "DISCONNECTED" | "CONNECTING" | "CONNECTED" | "ERROR";
 export type AccountType = "DIRECT" | "PROP_CHALLENGE" | "PROP_VERIFICATION" | "PROP_FUNDED";
@@ -250,10 +267,6 @@ export interface AppliedCap {
 export interface ArchiveRequest {
   reason: string;
 }
-/** Climb to ``target`` — exactly one rung above the current mode, never above the ceiling. */
-export interface ArmRequest {
-  target: AutonomyMode;
-}
 export interface AuditView {
   written: number;
   lost: number;
@@ -262,31 +275,7 @@ export interface AuthorizationView {
   allowed: boolean;
   reasons: string[];
 }
-/** « Autoriser le trading automatique »: a separate gesture from starting, one rung, with every condition green at that instant. */
-export interface AuthorizeAutomaticRequest {
-  acknowledgeRealAccount?: boolean;
-}
-export interface AuthorizeAutomaticResult {
-  mode: AutonomyMode;
-  planMode: PlanMode;
-}
-export type AutonomyMode = "OFF" | "OBSERVE" | "CONFIRM" | "ARMED" | "AUTONOMOUS" | "HALTED";
-export interface AutonomyOverview {
-  state: AutonomyState;
-  ceiling: AutonomyMode;
-  effectiveMode: AutonomyMode;
-  activeAccountId: string | null;
-  readiness: ReadinessReport | null;
-}
-export interface AutonomyState {
-  mode: AutonomyMode;
-  since: string;
-  leaseUntil: string | null;
-  haltedReason: string | null;
-  lastTransition: Transition | null;
-}
 export interface AutopilotStatus {
-  target: AutonomyMode;
   active: boolean;
   pausedReason: string | null;
   lastStep: string;
@@ -346,8 +335,7 @@ export interface CloseAllAccount {
   server: string;
   currency: string;
   connected: boolean;
-  mode: AutonomyMode;
-  planMode: PlanMode;
+  state: AccountState;
   agentConnected: boolean;
   agentMagic: number | null;
   balance: number | null;
@@ -562,12 +550,6 @@ export interface CredentialStatus {
   store: string;
   stored: boolean;
 }
-export interface Criterion {
-  criterionId: string;
-  label: string;
-  status: "met" | "not_met" | "not_measured";
-  evidence: string;
-}
 export interface CsvSource {
   /** relative to the import folder (var/imports); never absolute, never going up */
   path: string;
@@ -634,12 +616,6 @@ export interface DeploymentView {
   deployedAt: string | null;
   ex5Sha256: string | null;
   expertPath: string | null;
-}
-/** Step down. From HALTED the only exit is ``acknowledge: true``, and it lands on OFF. */
-export interface DisarmRequest {
-  target?: AutonomyMode;
-  acknowledge?: boolean;
-  reason?: string | null;
 }
 /** The identifiers to read an account with. The password is optional (without it the core attaches to the terminal as it is, already logged in by the trader), used for this call only, and never part of any answer. Sizes are bounded: nothing here is free text. */
 export interface DiscoverRequest {
@@ -778,7 +754,7 @@ export interface ExecutionCommand {
   fingerprint: string;
   state: CommandState;
   route: ExecutionRoute;
-  mode: AutonomyMode;
+  mode: string;
   createdAt: string;
   expiresAt: string;
   sentAt: string | null;
@@ -814,11 +790,11 @@ export interface ExecutionOutcome {
   awaitingConfirmation: boolean;
 }
 export interface ExecutionProfileInput {
-  maxMode?: AutonomyMode;
+  maxMode?: string | null;
   limits?: ExecutionLimitsInput;
 }
 export interface ExecutionProfileOutput {
-  maxMode: AutonomyMode;
+  maxMode: string | null;
   limits: ExecutionLimitsOutput;
 }
 /** What a caller (API or strategy pipeline) asks the engine to do. */
@@ -840,12 +816,12 @@ export interface ExecutionRequest {
   orderId: string | null;
   expiresAt: string | null;
 }
-/** What happens to an approved intent in a given mode. */
+/** How a command reaches the execution agent. Kept for the audit of every command already written. */
 export type ExecutionRoute = "none" | "confirm" | "automatic";
 /** Everything the cockpit needs to know about executing on one account, in one read. */
 export interface ExecutionState {
   accountId: string;
-  mode: AutonomyMode;
+  state: AccountState;
   route: ExecutionRoute;
   agent: AgentStatus | null;
   agentLastHeartbeatAt: string | null;
@@ -1002,7 +978,7 @@ export interface HaltRequest {
 }
 /** The halt itself always stands. The kill-switch lockout is the Risk Engine's persistent record of the gesture: it needs the database, so if that is down the halt is reported with a warning instead of being held back. */
 export interface HaltResult {
-  state: AutonomyState;
+  state: AccountStateStatus;
   killSwitch: ActiveLockout | null;
   warnings: string[];
 }
@@ -1182,14 +1158,6 @@ export interface Mismatch {
 }
 export type MismatchKind = "ACCOUNT_MISMATCH" | "POSITION_MISMATCH" | "ORDER_MISMATCH" | "SYMBOL_MISMATCH" | "UNKNOWN_EXECUTION" | "MISSING_POSITION" | "UNEXPECTED_POSITION";
 export type MismatchSeverity = "info" | "warning" | "critical";
-/** What a mode permits, in words that do not depend on the screen. */
-export interface ModeRights {
-  mode: PlanMode;
-  sendsOrders: boolean;
-  needsHumanConfirmation: boolean;
-  needsGreenReadiness: boolean;
-  realMoney: boolean;
-}
 export interface Mt5TerminalView {
   terminal: RegisteredTerminal;
   helloReceived: boolean;
@@ -1273,7 +1241,6 @@ export interface PendingOrder {
   comment: string;
   placedAt: string | null;
 }
-export type PlanMode = "OFF" | "OBSERVE" | "CONFIRM" | "DEMO_AUTO" | "LIVE_CONFIRM" | "LIVE_AUTO" | "HALTED";
 /** One target of the batch as decided at the start: kept in the audit event so a report survives a restart. */
 export interface PlannedItem {
   target: "position" | "order";
@@ -1330,20 +1297,6 @@ export interface Preview {
 export interface PreviewRow {
   ts: string;
   values: Record<string, number | null>;
-}
-export interface PromotionReport {
-  accountId: string | null;
-  mode: AutonomyMode;
-  advisory: boolean;
-  steps: PromotionStep[];
-  evaluatedAt: string;
-}
-export interface PromotionStep {
-  fromMode: AutonomyMode;
-  toMode: AutonomyMode;
-  criteria: Criterion[];
-  met: boolean;
-  current: boolean;
 }
 export interface ProtectionsView {
   maxVolumePerOrder: number | null;
@@ -1432,7 +1385,7 @@ export interface ReadinessView {
   executionAuthorization: AuthorizationView;
 }
 export interface Reason {
-  source: "mode" | "guardian" | "risk" | "readiness" | "strategy";
+  source: "state" | "guardian" | "risk" | "readiness" | "strategy";
   code: string;
   detail: string;
   blocking: boolean;
@@ -1471,6 +1424,10 @@ export type RejectCode = "ACCOUNT_MISMATCH" | "ACCOUNT_NOT_CONNECTED" | "NOT_ACT
 export interface Rejection {
   code: RejectCode;
   detail: string;
+}
+/** Lift the halt (and, on a real account, let it trade in this process). A strengthened gesture: the passphrase (ADR 0052 §5). */
+export interface ResumeRequest {
+  reason?: string | null;
 }
 /** A trade to be reviewed. It carries **no volume**: the Risk Engine sizes it from the stop and the account's rules, and only the approved decision it returns can open an execution command. */
 export interface ReviewRequest {
@@ -1665,19 +1622,20 @@ export interface SpreadReading {
   cap: number | null;
   exposed: boolean;
 }
-/** « Démarrer le système » (ADR 0034). Starting climbs to ``target`` (OBSERVE by default; CONFIRM when asked) and never higher; a real account needs ``acknowledgeRealAccount`` to start up to CONFIRM. */
+/** « Démarrer le système » (ADR 0034): verify, attach, reconcile. Since ADR 0044 it climbs nothing: ``target`` and ``acknowledgeRealAccount`` are read without effect (a real account is resumed through ``/api/accounts/{id}/resume``). */
 export interface StartRequest {
-  target?: AutonomyMode;
+  /** read without effect since ADR 0044 */
+  target?: string | null;
+  /** read without effect since ADR 0044 */
   acknowledgeRealAccount?: boolean;
 }
 export interface StartupRun {
   runId: string;
   state: StartupRunState;
-  targetMode: AutonomyMode;
   startedAt: string;
   finishedAt: string | null;
   currentStage: string | null;
-  reachedMode: AutonomyMode | null;
+  accountState: AccountState | null;
   message: string;
   blockedOn: string[];
 }
@@ -1698,11 +1656,7 @@ export interface StartupStatus {
   checks: EntryCheck[];
   checksGreen: boolean;
   blockers: string[];
-  mode: AutonomyMode;
-  planMode: PlanMode;
-  rights: ModeRights;
-  ladder: ModeRights[];
-  ceiling: AutonomyMode;
+  state: AccountState;
   halted: boolean;
   haltedReason: string | null;
   entriesAuthorized: boolean;
@@ -1711,9 +1665,7 @@ export interface StartupStatus {
   realAccountBanner: string | null;
   account: AccountPanel | null;
   canStart: boolean;
-  nextAutomaticMode: AutonomyMode | null;
-  canAuthorizeAutomatic: boolean;
-  authorizeBlockers: string[];
+  canResume: boolean;
 }
 export interface StatusEntry {
   status: StrategyVersionStatus;
@@ -1885,6 +1837,7 @@ export interface SystemHealthView {
   jobs: JobView[];
   findings: Finding[];
   access: AccessView;
+  ignoredSettings: string[];
 }
 export interface SystemStatus {
   serverTime: string;
@@ -1892,7 +1845,7 @@ export interface SystemStatus {
   activeAccountId: string | null;
   accounts: Account[];
   agents: AgentStatus[];
-  autonomy: AutonomyOverview;
+  accountState: AccountStateOverview;
   health: SystemHealthView;
 }
 export interface Tick {
@@ -1993,8 +1946,8 @@ export interface TradingWindow {
   end: string;
 }
 export interface Transition {
-  fromMode: AutonomyMode;
-  toMode: AutonomyMode;
+  fromState: AccountState;
+  toState: AccountState;
   at: string;
   reason: string;
 }
@@ -2041,8 +1994,7 @@ export interface WhoAmI {
 }
 export interface WhyNoTrade {
   accountId: string | null;
-  mode: AutonomyMode;
-  ceiling: AutonomyMode;
+  state: AccountState;
   headline: string;
   realOrdersPossible: boolean;
   reasons: Reason[];
@@ -2167,6 +2119,14 @@ export interface Operations {
     body: undefined;
     response: EffectiveRiskPolicy;
   };
+  account_state_halt: {
+    method: "POST";
+    path: "/api/accounts/{account_id}/halt";
+    pathParams: { account_id: string; };
+    query: Record<string, never>;
+    body: HaltRequest;
+    response: HaltResult;
+  };
   accounts_orders: {
     method: "GET";
     path: "/api/accounts/{account_id}/orders";
@@ -2207,6 +2167,14 @@ export interface Operations {
     body: undefined;
     response: Account;
   };
+  account_state_resume: {
+    method: "POST";
+    path: "/api/accounts/{account_id}/resume";
+    pathParams: { account_id: string; };
+    query: Record<string, never>;
+    body: ResumeRequest;
+    response: AccountStateOverview;
+  };
   accounts_rules: {
     method: "GET";
     path: "/api/accounts/{account_id}/rules";
@@ -2239,6 +2207,14 @@ export interface Operations {
     body: undefined;
     response: AccountSnapshot;
   };
+  account_state_state: {
+    method: "GET";
+    path: "/api/accounts/{account_id}/state";
+    pathParams: { account_id: string; };
+    query: Record<string, never>;
+    body: undefined;
+    response: AccountStateOverview;
+  };
   accounts_set_trading: {
     method: "PUT";
     path: "/api/accounts/{account_id}/trading";
@@ -2268,16 +2244,16 @@ export interface Operations {
     path: "/api/autonomy/arm";
     pathParams: Record<string, never>;
     query: Record<string, never>;
-    body: ArmRequest;
-    response: AutonomyState;
+    body: undefined;
+    response: void;
   };
   autonomy_disarm: {
     method: "POST";
     path: "/api/autonomy/disarm";
     pathParams: Record<string, never>;
     query: Record<string, never>;
-    body: DisarmRequest;
-    response: AutonomyState;
+    body: undefined;
+    response: void;
   };
   autonomy_halt: {
     method: "POST";
@@ -2293,7 +2269,7 @@ export interface Operations {
     pathParams: Record<string, never>;
     query: Record<string, never>;
     body: undefined;
-    response: PromotionReport;
+    response: void;
   };
   autonomy_renew: {
     method: "POST";
@@ -2301,7 +2277,7 @@ export interface Operations {
     pathParams: Record<string, never>;
     query: Record<string, never>;
     body: undefined;
-    response: AutonomyState;
+    response: void;
   };
   autonomy_state: {
     method: "GET";
@@ -2309,7 +2285,7 @@ export interface Operations {
     pathParams: Record<string, never>;
     query: Record<string, never>;
     body: undefined;
-    response: AutonomyOverview;
+    response: AccountStateOverview;
   };
   data_list_datasets: {
     method: "GET";
@@ -2868,8 +2844,8 @@ export interface Operations {
     path: "/api/system/startup/authorize-automatic";
     pathParams: Record<string, never>;
     query: Record<string, never>;
-    body: AuthorizeAutomaticRequest;
-    response: AuthorizeAutomaticResult;
+    body: undefined;
+    response: void;
   };
   system_status: {
     method: "GET";
@@ -2891,6 +2867,9 @@ export interface Operations {
 
 export type OperationId = keyof Operations;
 export const OPERATIONS: { [K in OperationId]: { method: Operations[K]["method"]; path: Operations[K]["path"] } } = {
+  account_state_halt: { method: "POST", path: "/api/accounts/{account_id}/halt" },
+  account_state_resume: { method: "POST", path: "/api/accounts/{account_id}/resume" },
+  account_state_state: { method: "GET", path: "/api/accounts/{account_id}/state" },
   accounts_archive: { method: "DELETE", path: "/api/accounts/{account_id}" },
   accounts_cancel_rules: { method: "POST", path: "/api/accounts/{account_id}/rules/{version_id}/cancel" },
   accounts_connect: { method: "POST", path: "/api/accounts/{account_id}/connect" },
@@ -3007,16 +2986,13 @@ export interface EventPayloads {
   "account.error": { code: string; detail: string; };
   "account.rules_changed": { versionId: string; deferred: boolean; reasons: GuardReason[]; };
   "account.snapshot": { snapshot: AccountSnapshot; };
+  "account.state_changed": { previous: AccountState; current: AccountState; reason: string; };
   "account.trading_toggled": { enabled: boolean; };
   "account.updated": { fields: string[]; };
   "agent.connected": { status: AgentStatus; };
   "agent.disconnected": { agentLogin: string; };
   "agent.heartbeat": { agentId: string; latencyMs: number; };
   "agent.status_changed": { status: AgentStatus; };
-  "autonomy.armed": { mode: AutonomyMode; leaseUntil: string | null; readiness: ReadinessReport | null; };
-  "autonomy.disarmed": { mode: AutonomyMode; reason: string; };
-  "autonomy.halted": { reason: string; };
-  "autonomy.mode_changed": { previous: AutonomyMode; current: AutonomyMode; reason: string; leaseUntil: string | null; };
   "autonomy.readiness_changed": { readiness: ReadinessReport; };
   "execution.acknowledged": { commandId: string; status: "ACCEPTED" | "REJECTED" | "DUPLICATE" | "EXPIRED"; reason: string | null; };
   "execution.close_all_requested": { batchId: string; includePendingOrders: boolean; items: PlannedItem[]; };
@@ -3052,9 +3028,9 @@ export interface EventPayloads {
   "system.heartbeat_missed": { component: string; ageSeconds: number | null; };
   "system.incident_opened": { incident: Incident; };
   "system.incident_resolved": { incident: Incident; };
-  "system.snapshot": { serverTime: string; version: string; activeAccountId: string | null; accounts: Account[]; autonomy: AutonomyOverview; health: HealthDigest; calendar: CalendarSnapshot; accountStates: Record<string, AccountState>; };
-  "system.start_finished": { runId: string; outcome: "done" | "partial" | "blocked"; reachedMode: AutonomyMode | null; message: string; blockedOn: string[]; };
-  "system.start_requested": { runId: string; targetMode: AutonomyMode; };
+  "system.snapshot": { serverTime: string; version: string; activeAccountId: string | null; accounts: Account[]; accountState: AccountStateOverview; health: HealthDigest; calendar: CalendarSnapshot; accountStates: Record<string, AccountLiveState>; };
+  "system.start_finished": { runId: string; outcome: "done" | "partial" | "blocked"; state: AccountState | null; message: string; blockedOn: string[]; };
+  "system.start_requested": { runId: string; };
   "trade.intent_created": { intent: TradeIntent; };
   "trade.rejected": { intentId: string; stage: "risk" | "execution"; reasons: string[]; };
 }

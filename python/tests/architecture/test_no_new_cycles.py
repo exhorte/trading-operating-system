@@ -22,15 +22,15 @@ KNOWN_CYCLIC_EDGES = {
     # lazy imports between two entry points
     ("trading_os.cli", "trading_os.mcp"),
     ("trading_os.mcp", "trading_os.cli"),
-    # inside the domain: the autonomy ladder (gone with ADR 0044, lot K1) and shared identity types (lot J1)
-    ("trading_os.domain.accounts", "trading_os.domain.autonomy"),
+    # inside the domain: shared identity types (lot J1)
+    # the account state (ADR 0044, lot K1): K1 cut its edges to accounts; why-no-trade still reads risk and guardian, and execution
+    # still reads the route — the same edges as the ladder's, under the new name
+    ("trading_os.domain.account_state", "trading_os.domain.guardian"),
+    ("trading_os.domain.account_state", "trading_os.domain.risk"),
+    ("trading_os.domain.execution", "trading_os.domain.account_state"),
     ("trading_os.domain.accounts", "trading_os.domain.providers"),
     ("trading_os.domain.accounts", "trading_os.domain.risk"),
-    ("trading_os.domain.autonomy", "trading_os.domain.accounts"),
-    ("trading_os.domain.autonomy", "trading_os.domain.guardian"),
-    ("trading_os.domain.autonomy", "trading_os.domain.risk"),
     ("trading_os.domain.execution", "trading_os.domain.accounts"),
-    ("trading_os.domain.execution", "trading_os.domain.autonomy"),
     ("trading_os.domain.execution", "trading_os.domain.positions"),
     ("trading_os.domain.execution", "trading_os.domain.risk"),
     ("trading_os.domain.guardian", "trading_os.domain.positions"),

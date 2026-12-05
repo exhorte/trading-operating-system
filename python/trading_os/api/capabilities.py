@@ -28,7 +28,7 @@ ROUTE_CAPABILITIES: dict[str, C] = {
     "GET /api/system/live-metrics": C.READ_SYSTEM,
     "GET /api/system/startup": C.READ_SYSTEM,
     "POST /api/system/startup": C.FINANCE_RESUME,
-    "POST /api/system/startup/authorize-automatic": C.FINANCE_RESUME,
+    "POST /api/system/startup/authorize-automatic": C.FINANCE_RESUME,  # 410 since ADR 0044
     "GET /api/system/autopilot": C.READ_SYSTEM,
     "GET /api/system/center": C.READ_SYSTEM,
     "GET /api/system/mt5/terminals": C.READ_SYSTEM,
@@ -58,6 +58,10 @@ ROUTE_CAPABILITIES: dict[str, C] = {
     "DELETE /api/accounts/{account_id}/credentials": C.FINANCE_ACCOUNTS_WRITE,
     "GET /api/active-account": C.READ_FINANCE,
     "PUT /api/active-account": C.FINANCE_ACCOUNTS_WRITE,
+    # the account's state (ADR 0044, lot K1)
+    "GET /api/accounts/{account_id}/state": C.READ_FINANCE,
+    "POST /api/accounts/{account_id}/halt": C.FINANCE_HALT,
+    "POST /api/accounts/{account_id}/resume": C.FINANCE_RESUME,  # + strengthened gesture (ADR 0052 §5)
     # autonomy (retired with ADR 0044, lot K1)
     "GET /api/autonomy/state": C.READ_FINANCE,
     "GET /api/autonomy/promotion": C.READ_FINANCE,

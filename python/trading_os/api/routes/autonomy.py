@@ -1,71 +1,60 @@
-"""Autonomy: the ladder a human climbs one rung at a time, the lease he renews, the brake he pulls.
+"""The routes of the retired autonomy ladder (ADR 0044, lot K1). They stay until lot J1 so an older cockpit gets an answer, not a 404:
 
-Every gesture here is a *person's* (the cockpit button); nothing in the core arms by itself, and nothing here sends an order. The
-state machine and its refusals live in ``domain/autonomy/state.py`` — the routes only carry the gesture in and the answer out.
+* ``GET /state`` answers the account's state (``AUTONOMOUS`` or ``HALTED``);
+* ``POST /halt`` is an alias of ``POST /api/accounts/{id}/halt`` for the active account;
+* ``arm``, ``renew``, ``disarm`` and ``promotion`` answer ``410 gone`` with the path that replaced them.
 """
 
 from __future__ import annotations
 
 from fastapi import APIRouter
 
-from trading_os.api.schemas.autonomy import ArmRequest, DisarmRequest, HaltRequest, HaltResult
+from trading_os.api.routes.account_state import halt_active
+from trading_os.api.schemas.account_state import HaltRequest, HaltResult
 from trading_os.app.dependencies import Core
-from trading_os.domain.autonomy.overview import AutonomyOverview
-from trading_os.domain.autonomy.promotion import PromotionReport
-from trading_os.domain.autonomy.state import AutonomyState
-from trading_os.shared.errors import TradingOsError
+from trading_os.domain.account_state.overview import AccountStateOverview
+from trading_os.shared.errors import Gone
 
 router = APIRouter(prefix="/api/autonomy", tags=["autonomy"])
 
+RESUME = "POST /api/accounts/{accountId}/resume"
+HALT = "POST /api/accounts/{accountId}/halt"
 
-@router.get("/state", response_model=AutonomyOverview, summary="Mode, ceiling, lease, readiness")
-async def state(c: Core) -> AutonomyOverview:
-    return await c.autonomy.overview()
+
+def _gone(what: str, replacement: str) -> Gone:
+    return Gone(
+        f"{what} is retired: the account is AUTONOMOUS or HALTED (ADR 0044)", code="gone",
+        details={"replacement": replacement},
+    )  # fmt: skip
 
 
 @router.get(
-    "/promotion",
-    response_model=PromotionReport,
-    summary="What has been done and measured before asking for more autonomy — advisory, it blocks nothing (ADR 0027)",
+    "/state", response_model=AccountStateOverview, summary="The account's state (AUTONOMOUS or HALTED) — kept until J1"
 )
-async def promotion(c: Core) -> PromotionReport:
-    return await c.promotion.report(c.accounts.active_account_id)
+async def state(c: Core) -> AccountStateOverview:
+    return await c.account_state.overview()
 
 
-@router.post(
-    "/arm", response_model=AutonomyState,
-    summary="Climb one rung. The automatic rungs need a green readiness evaluated for this very call",
-)  # fmt: skip
-async def arm(body: ArmRequest, c: Core) -> AutonomyState:
-    return await c.autonomy.arm(body.target)
+@router.get("/promotion", status_code=410, summary="Retired (ADR 0044): there is no ladder to climb")
+async def promotion() -> None:
+    raise _gone("the promotion report", "GET /api/accounts/{accountId}/state")
 
 
-@router.post(
-    "/renew", response_model=AutonomyState, summary="Renew the ARMED window (30 minutes), readiness permitting"
-)
-async def renew(c: Core) -> AutonomyState:
-    return await c.autonomy.renew()
+@router.post("/arm", status_code=410, summary=f"Retired (ADR 0044): {RESUME}")
+async def arm() -> None:
+    raise _gone("arming", RESUME)
 
 
-@router.post("/disarm", response_model=AutonomyState, summary="Step down — always allowed, immediate")
-async def disarm(body: DisarmRequest, c: Core) -> AutonomyState:
-    c.autopilot.pause("a person disarmed the system")  # ADR 0043: a human step down is never undone by the pilot
-    return await c.autonomy.disarm(body.target, acknowledge=body.acknowledge, reason=body.reason)
+@router.post("/renew", status_code=410, summary=f"Retired (ADR 0044): there is no lease; {RESUME}")
+async def renew() -> None:
+    raise _gone("renewing the ARMED window", RESUME)
 
 
-@router.post(
-    "/halt", response_model=HaltResult,
-    summary="Emergency stop: cut the state, the entries and the execution agent's kill switch, and lock the active account",
-)  # fmt: skip
+@router.post("/disarm", status_code=410, summary=f"Retired (ADR 0044): {HALT}")
+async def disarm() -> None:
+    raise _gone("disarming", HALT)
+
+
+@router.post("/halt", response_model=HaltResult, summary=f"Alias of {HALT} for the active account — kept until J1")
 async def halt(body: HaltRequest, c: Core) -> HaltResult:
-    c.autopilot.pause("a person halted the system")
-    halted = await c.autonomy.halt(body.reason, actor="user")
-    lockout = None
-    warnings: list[str] = []
-    account_id = c.accounts.active_account_id
-    if account_id is not None:
-        try:
-            lockout = await c.risk.engage_kill_switch(account_id)
-        except TradingOsError as error:  # the database is down, say: the halt stands, the record is missing — say so
-            warnings.append(f"the kill-switch lockout could not be recorded: {error.safe_message}")
-    return HaltResult(state=halted, kill_switch=lockout, warnings=warnings)
+    return await halt_active(c, body.reason)

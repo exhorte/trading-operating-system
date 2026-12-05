@@ -1,12 +1,13 @@
 /**
  * « Démarrer le système » (ADR 0034) — the words and tones of the thirteen stages, the conditions before a position and the
- * modes of the plan. Pure functions, tested; the screen only lays them out.
+ * account's state. Pure functions, tested; the screen only lays them out.
  *
- * Three things stay apart in every sentence: starting the application, starting the trading system, authorising automatic
- * trading. The first authorises no order; the second never climbs past CONFIRM; the third is a gesture of its own.
+ * Since ADR 0044 there are two states, AUTONOMOUS and HALTED: no ladder to climb, no automatic trading to authorise. Starting
+ * the trading system checks and reconciles; the entries then wait for every condition to be green. Halting is the emergency
+ * stop; resuming is a strengthened gesture (the passphrase).
  */
 
-import type { AutonomyMode, AutopilotStatus, PlanMode, StartupStageState, StartupStatus } from "@/lib/api/generated";
+import type { AccountState, AutopilotStatus, StartupStageState, StartupStatus } from "@/lib/api/generated";
 import type { Tone } from "./close-all";
 
 export const START_LABEL = "DÉMARRER LE SYSTÈME";
@@ -39,40 +40,22 @@ export function stateTone(state: StartupStageState): Tone {
   }
 }
 
-export const MODE_LABELS: Record<PlanMode, string> = {
-  OFF: "OFF — arrêté",
-  OBSERVE: "OBSERVE — analyse seule",
-  CONFIRM: "CONFIRM — confirmation humaine (démo)",
-  DEMO_AUTO: "DEMO_AUTO — automatique sur démo",
-  LIVE_CONFIRM: "LIVE_CONFIRM — confirmation humaine (réel)",
-  LIVE_AUTO: "LIVE_AUTO — automatique sur réel",
+export const STATE_NAMES: Record<AccountState, string> = {
+  AUTONOMOUS: "AUTONOMOUS — le système trade seul",
   HALTED: "HALTED — entrées coupées",
 };
 
-export function modeTone(mode: PlanMode): Tone {
-  switch (mode) {
-    case "LIVE_AUTO":
-    case "LIVE_CONFIRM":
-    case "HALTED":
-      return "loss";
-    case "DEMO_AUTO":
-    case "CONFIRM":
-      return "warning";
-    case "OBSERVE":
-      return "info";
-    default:
-      return "muted";
+export function accountStateTone(state: AccountState, realAccount = false): Tone {
+  if (state === "HALTED" || realAccount) {
+    return "loss";
   }
+  return "profit";
 }
 
-/** What each mode lets happen, in one line — shown under the current mode. */
-export const MODE_RIGHTS: Record<PlanMode, string> = {
-  OFF: "Rien ne tourne côté stratégie. Aucun ordre.",
-  OBSERVE: "Le système analyse le marché et journalise les setups. Aucun ordre n'est envoyé.",
-  CONFIRM: "Chaque ordre attend votre confirmation, puis part vers l'agent (compte démo).",
-  DEMO_AUTO: "Le système peut prendre des positions seul sur le compte démo, tant que tout est vert.",
-  LIVE_CONFIRM: "Chaque ordre réel attend votre confirmation. Argent réel.",
-  LIVE_AUTO: "Le système peut prendre des positions réelles seul, tant que tout est vert. Argent réel.",
+/** What each state lets happen, in one line — shown under the current state. */
+export const STATE_RIGHTS: Record<AccountState, string> = {
+  AUTONOMOUS:
+    "Le système prend ses positions seul, par la stratégie configurée et dans les limites du Risk Engine — tant que toutes les conditions sont vertes.",
   HALTED: "Aucune nouvelle entrée. Les positions ouvertes restent surveillées ; fermer reste possible à la main.",
 };
 
@@ -99,9 +82,9 @@ export const CHECK_LABELS: Record<string, string> = {
   no_unknown_commands: "Aucune commande UNKNOWN non résolue",
   risk_limits_loaded: "Limites jour/semaine et capital initial chargés",
   no_safety_block: "Aucun verrou ni blocage de sécurité",
-  mode_authorized: "Mode d'autonomie explicitement autorisé (plafond du compte)",
+  account_autonomous: "Compte en AUTONOMOUS (non arrêté, compte réel repris dans ce processus)",
+  account_state: "État du compte",
   account: "Compte identifié",
-  ceiling: "Plafond du compte",
   halted: "Système non arrêté",
 };
 
@@ -112,25 +95,17 @@ export function checkLabel(id: string, fallback: string): string {
 /** The sentence under the verdict. */
 export function verdictLine(status: StartupStatus): string {
   if (status.halted) {
-    return "Système arrêté (HALTED) : aucune nouvelle entrée. Acquittez l'arrêt pour pouvoir redémarrer.";
+    return "Système arrêté (HALTED) : aucune nouvelle entrée. Reprenez-le (phrase de passe) pour qu'il trade de nouveau.";
+  }
+  if (status.state === "HALTED") {
+    return "Compte réel arrêté dans ce processus : une personne le reprend, avec la phrase de passe.";
   }
   if (status.entriesAuthorized) {
-    return `Le système peut prendre des positions (${status.planMode}) : toutes les conditions sont réunies.`;
-  }
-  if (!status.rights.sendsOrders) {
-    return status.planMode === "OFF"
-      ? "Le système est arrêté : aucune position ne sera prise."
-      : "Mode sans ordre réel : le système analyse, il ne prend pas de position.";
+    return "Le système peut prendre des positions (AUTONOMOUS) : toutes les conditions sont réunies.";
   }
   const missing = status.blockers.length;
   return `Aucune position ne sera prise : ${missing} condition${missing > 1 ? "s" : ""} non remplie${missing > 1 ? "s" : ""}.`;
 }
-
-/** What the « stop » buttons mean — three distinct gestures, never merged with closing everything. */
-export const STOP_ENTRIES: { target: AutonomyMode; label: string; hint: string }[] = [
-  { target: "OBSERVE", label: "Arrêter les nouvelles entrées", hint: "Passe en OBSERVE : plus aucun ordre, l'analyse continue." },
-  { target: "OFF", label: "Arrêter les moteurs de stratégie", hint: "Passe en OFF : les stratégies n'évaluent plus. Le Guardian continue de surveiller." },
-];
 
 export function runLine(status: StartupStatus): string | null {
   const run = status.run;
@@ -149,13 +124,10 @@ export function runLine(status: StartupStatus): string | null {
   }
 }
 
-/** The pilot in one line (ADR 0043): what it aims for, whether a person paused it, and the last thing it did. */
+/** The pilot in one line (ADR 0043, 0044): it attaches and holds; whether a person paused it, and the last thing it did. */
 export function autopilotLine(pilot: AutopilotStatus): string {
-  if (pilot.target === "OFF") {
-    return "Pilote automatique : désactivé.";
-  }
   if (pilot.pausedReason) {
     return `Pilote automatique en pause (${pilot.pausedReason}) : « Démarrer le système » le relance.`;
   }
-  return `Pilote automatique → ${pilot.target} · ${pilot.lastStep}`;
+  return `Pilote automatique · ${pilot.lastStep}`;
 }

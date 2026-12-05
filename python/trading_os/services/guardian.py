@@ -33,12 +33,12 @@ from trading_os.domain.guardian.watch import (
 from trading_os.domain.positions.models import PendingOrder, Position
 from trading_os.domain.risk.state import RiskMode
 from trading_os.infrastructure.database.repositories import Repositories
+from trading_os.services.account_state import AccountStateService
 from trading_os.services.accounts import AccountService
 from trading_os.services.attempts import MAX_ATTEMPTS, next_attempt
-from trading_os.services.autonomy import AutonomyService
 from trading_os.services.execution import ExecutionService
 from trading_os.services.market_data import MarketDataService
-from trading_os.services.position_manager import ACTING_MODES, SHOWING_MODES
+from trading_os.services.position_manager import ACTING_STATES
 from trading_os.services.positions import PositionService
 from trading_os.services.reconciliation import ReconciliationService
 from trading_os.services.risk import RiskService
@@ -66,7 +66,7 @@ class AccountGuardianService:
         positions: PositionService,
         risk: RiskService,
         execution: ExecutionService,
-        autonomy: AutonomyService,
+        account_state: AccountStateService,
         repos: Repositories,
         clock: Clock,
         plan: GuardianPlan | None = None,
@@ -77,7 +77,7 @@ class AccountGuardianService:
         self._positions = positions
         self._risk = risk
         self._execution = execution
-        self._autonomy = autonomy
+        self._account_state = account_state
         self._repos = repos
         self._clock = clock
         self.plan = plan or GuardianPlan()
@@ -112,12 +112,8 @@ class AccountGuardianService:
         if not self._positions.baselined(account_id):
             return 0  # the broker's exposure has not been read: no judgement on a blank
         account = await self._accounts.effective(account_id)
-        mode = self._autonomy.effective_mode(account)
+        mode = self._account_state.effective(account)
         now = self._clock.now()
-        if mode not in ACTING_MODES and mode not in SHOWING_MODES:
-            self._reports[account_id] = GuardianReport(account_id=account_id, ran=True, at=now, mode=mode.value)
-            return 0
-
         managed, external = await self._split(account_id, self._positions.positions(account_id))
         core_orders = [o for o in self._positions.orders(account_id) if is_trace(o.comment)]
         self._track_stops(account_id, managed, now)
@@ -145,15 +141,15 @@ class AccountGuardianService:
         actions: list[GuardianAction] = []
         submitted = 0
         for action in wanted:
-            if mode in ACTING_MODES:
+            if mode in ACTING_STATES:
                 action, sent = await self._act(account, action, now)
                 submitted += sent
             actions.append(action)
-        if mode in ACTING_MODES and any(a.status == "gave_up" for a in actions):
+        if mode in ACTING_STATES and any(a.status == "gave_up" for a in actions):
             # Plan §9: the Guardian can put the system in HALTED. It does so only as a last resort — a protective exit was refused
             # five times — because a halted system refuses every command (ADR 0025): it stops new risk and calls a human.
             gave_up = next(a for a in actions if a.status == "gave_up")
-            await self._autonomy.halt(
+            await self._account_state.halt(
                 f"guardian: {gave_up.kind} of {gave_up.target_id} ({gave_up.reason}) was refused {MAX_ATTEMPTS} times",
                 actor="guardian",
             )
@@ -397,7 +393,7 @@ class AccountGuardianService:
                         source="reconciliation", ok=True, detail="no divergence" if last is not None else "no run yet"
                     )
                 )
-        found.append(HealthFinding(source="system", ok=True, detail=f"autonomy mode {mode}"))
+        found.append(HealthFinding(source="system", ok=True, detail=f"account state {mode}"))
         return found
 
     async def _ask_for_reconciliation(self, account: Account, now: datetime, *, gave_up: bool) -> str | None:

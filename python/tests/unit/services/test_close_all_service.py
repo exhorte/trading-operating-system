@@ -11,7 +11,6 @@ import pytest
 
 from tests.support.core import AGENT_MAGIC, Core, make_core
 from tests.support.harness import Harness
-from trading_os.domain.autonomy.state import AutonomyMode
 from trading_os.domain.execution.close_all import CloseAllAction, CloseAllItemStatus, CloseAllReport, CloseAllStatus
 from trading_os.domain.execution.commands import CommandState
 from trading_os.domain.execution.reasons import RejectCode
@@ -33,7 +32,7 @@ async def h(db: Database) -> Harness:
 async def make(
     h: Harness,
     *,
-    top: AutonomyMode | None = AutonomyMode.OBSERVE,
+    halted: bool = False,
     caps: tuple[str, ...] = CAPS,
     agent_mode: str = "confirm",
 ) -> Core:
@@ -44,8 +43,8 @@ async def make(
     for _ in range(2):
         h.clock.advance(seconds=2)
         await core.cycle()
-    if top is not None:
-        await core.climb(top)
+    if halted:
+        await core.halt()
     return core
 
 
@@ -356,12 +355,10 @@ async def test_a_position_the_agent_did_not_place_is_not_closable_and_says_so(h:
 # ------------------------------------------------------------------------------------------------------ every mode, and idempotence
 
 
-@pytest.mark.parametrize("mode", [None, AutonomyMode.OBSERVE, AutonomyMode.CONFIRM, AutonomyMode.ARMED])
-async def test_the_close_works_in_every_autonomy_mode(h: Harness, mode: AutonomyMode | None) -> None:
-    """OFF is the state before anyone climbed: a human exit does not wait for the trading to be on."""
-    core = await make(h, top=mode)
-    if mode is None:
-        assert core.c.autonomy.mode is AutonomyMode.OFF
+@pytest.mark.parametrize("halted", [False, True])
+async def test_the_close_works_in_both_states(h: Harness, halted: bool) -> None:
+    """A human exit does not wait for the trading to be on (ADR 0033, 0044)."""
+    core = await make(h, halted=halted)
     put(core, 101, "EURUSDm")
     await read(core)
     report = await run(core, "batch000012", ["101"])
@@ -371,11 +368,11 @@ async def test_the_close_works_in_every_autonomy_mode(h: Harness, mode: Autonomy
 
 
 async def test_the_close_works_while_the_system_is_halted_and_the_local_halt_is_set(h: Harness) -> None:
-    core = await make(h, top=AutonomyMode.CONFIRM)
+    core = await make(h)
     put(core, 101, "EURUSDm")
     await read(core)
-    await core.c.autonomy.halt("test", actor="user")
-    assert core.c.autonomy.halted() and core.link.halts  # the agent's own kill switch is set too
+    await core.c.account_state.halt("test", actor="user")
+    assert core.c.account_state.halted() and core.link.halts  # the agent's own kill switch is set too
     report = await run(core, "batch000013", ["101"])
     assert [str(line["positionId"]) for line in close_lines(core)] == ["101"]
     assert report.counts.in_progress == 1
@@ -413,7 +410,8 @@ async def test_a_close_is_a_human_exit_it_is_never_issued_as_an_automatic_comman
     assert command is not None and command.request.strategy_id == "manual"
     created = [e for e in core.recorder.events if e.wire_type == "execution.command_created"]
     assert created and all(not json.dumps(e.payload()).count("automatic") for e in created)
-    # and an automatic close in OBSERVE still goes nowhere: only the human gesture opens the way
+    # and an automatic close while HALTED goes nowhere: only the human gesture opens the way
+    await core.halt()
     from tests.support.builders import make_request
 
     request = make_request(
