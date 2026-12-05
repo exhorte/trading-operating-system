@@ -50,7 +50,7 @@ Il donne lieu à un **commit local** quand ses tests sont verts. Rien n'est pous
 | G2 | G | `TradingOsExecutionClient` (Nautilus → API du cœur), `DataClient` (cotations du cœur) ; décisions du cœur qui font foi | G1 | à faire |
 | G3 | G | Déploiements (environnements, autorisations, allocation par stratégie, conflits), multi-stratégies | G2 | à faire |
 | G4 | G | Gestionnaire MT5 propriétaire du cycle de vie du terminal ; un worker de lecture ne lance plus jamais `terminal64.exe` (défaut R16) | — | à faire |
-| H1–H6 | H | Cockpit : navigation, Research Studio, Strategy Management, Trading Center, Risk, Data Center, Agents, System | API correspondantes | à faire |
+| H1–H6 | H | Cockpit : navigation, Research Studio, Strategy Management, Trading Center, Risk, Data Center, Agents, System | API correspondantes | **H0 (socle) fait le 2026-12-05** ; H1–H6 à faire |
 | I1 | I | Scénario d'acceptation de bout en bout (§21 de la directive) en tests automatisés, en simulation | D–G | à faire |
 | I2 | I | **Premier redémarrage du cœur** sur la branche, puis paper et démo | I1 | **accord d'Exhorte requis** |
 | J1 | J | Runbooks, observabilité, nettoyage de l'ancien système (suppressions du §11.3 de 09), rapport final | I | suppressions destructives sur accord |

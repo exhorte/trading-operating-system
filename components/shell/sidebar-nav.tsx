@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { KillSwitchButton } from "./kill-switch-button";
 import { Logo } from "./logo";
 import { NewsStatus } from "./news-status";
-import { isNavItemActive, NAV_ITEMS, SECTION_LABELS, SETTINGS_ITEM, type NavItem } from "./nav";
+import { isNavItemActive, navSections, SECTION_LABELS, SETTINGS_ITEM, type NavItem } from "./nav";
 
 /** Class of a navigation item — exported so the news status can sit in the same list. */
 export const navItemClass = (active: boolean) =>
@@ -34,8 +34,6 @@ function NavLink({ item, pathname, onNavigate }: { item: NavItem; pathname: stri
   );
 }
 
-const SECTIONS: NavItem["section"][] = ["operate", "analyze", "system"];
-
 /**
  * The sidebar's content, shared by the fixed column (desktop) and the mobile
  * drawer. Logo row (h-16, aligned with the top bar), the screens grouped by
@@ -60,13 +58,15 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-6" aria-label="Navigation principale">
-        {SECTIONS.map((section, index) => (
+        {navSections().map(({ section, items }, index) => (
           <div key={section} className={cn(index > 0 && "mt-8")}>
-            <p className="px-3 text-[0.6875rem] font-medium tracking-wider text-sidebar-foreground uppercase">
-              {SECTION_LABELS[section]}
-            </p>
-            <ul className="mt-3 flex flex-col gap-1">
-              {NAV_ITEMS.filter((item) => item.section === section).map((item) => (
+            {section !== "center" && (
+              <p className="mb-3 px-3 text-[0.6875rem] font-medium tracking-wider text-sidebar-foreground uppercase">
+                {SECTION_LABELS[section]}
+              </p>
+            )}
+            <ul className="flex flex-col gap-1">
+              {items.map((item) => (
                 <li key={item.href}>
                   <NavLink item={item} pathname={pathname} onNavigate={onNavigate} />
                 </li>

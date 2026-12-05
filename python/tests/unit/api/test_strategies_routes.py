@@ -13,7 +13,7 @@ from tests.support.api import Api
 from tests.unit.api.test_governance_routes import agent_client
 from trading_os.infrastructure.storage.artifacts import ArtifactStore
 from trading_os.platform.strategies.artifacts import snapshot_folder
-from trading_os.platform.strategies.models import VersionStatus as S
+from trading_os.platform.strategies.models import StrategyVersionStatus as S
 from trading_os.platform.strategies.registry import REGISTRAR, StrategyRegistry
 
 pytestmark = pytest.mark.db

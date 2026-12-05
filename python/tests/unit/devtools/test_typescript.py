@@ -205,6 +205,12 @@ def test_the_real_document_generates_and_every_reference_resolves(generated: str
         assert re.search(rf"export (interface|type) {name}\b", generated), name
 
 
+def test_no_type_is_named_after_its_python_module(generated: str) -> None:
+    """Two models with one name in two modules make FastAPI name both after their module (``tradingos…VersionStatus``): the cockpit's
+    import of the short name then breaks without the generator noticing (lot D1 did, H0 caught it). Give the newer one its own name."""
+    assert not re.findall(r"export (?:interface|type) (tradingos\w+)", generated)
+
+
 def test_what_the_server_always_sends_is_not_optional_in_what_a_client_reads(generated: str) -> None:
     account = re.search(r"export interface Account \{(.*?)\n\}", generated, re.DOTALL)
     assert account is not None

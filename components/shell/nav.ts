@@ -1,17 +1,24 @@
 import type { LucideIcon } from "lucide-react";
 import { BookOpen, FlaskConical, LayoutDashboard, MonitorCog, Settings, ShieldCheck, Wallet } from "lucide-react";
 
+export type NavSection = "center" | "operate" | "research" | "build" | "admin";
+
 export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  section: "operate" | "analyze" | "system";
+  /** `center` is the Command Center, alone at the top; the four workspaces follow (18 §2.1). */
+  section: NavSection;
   /** The one question the screen answers — its subtitle (information_architecture.md: one screen, one question). */
   question: string;
 }
 
 /**
- * Six screens for a system that trades by itself once launched (ADR 0043, 2026-11-14 — Musk's algorithm: question every screen, delete).
+ * The cockpit in four workspaces and a center (docs/strategy-platform/18 §2.1, lot H0): Opérer, Rechercher, Construire, Administrer.
+ * Only the screens that exist are listed, at their current routes; a screen enters here at the end of its own lot (18 §9), never before
+ * its API — a workspace with no screen yet is not shown (`navSections`). The routes move with H5 and H6 (18 §2.3, with redirections).
+ *
+ * History — six screens for a system that trades by itself once launched (ADR 0043, 2026-11-14 — Musk's algorithm: question every screen, delete).
  *
  * Deleted that day, each because a screen that stays here already answers its question, or because an autonomous system does not need it:
  *
@@ -29,7 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Command Center",
     href: "/",
     icon: LayoutDashboard,
-    section: "operate",
+    section: "center",
     question: "Où en est le système, là, maintenant",
   },
   {
@@ -43,28 +50,28 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Stratégie",
     href: "/setups",
     icon: FlaskConical,
-    section: "analyze",
+    section: "operate",
     question: "Ce que S01 voit et ce qu'elle a pris",
   },
   {
     label: "Journal",
     href: "/journal",
     icon: BookOpen,
-    section: "analyze",
+    section: "operate",
     question: "Ce que le système a pris, et ce que cela a donné",
   },
   {
     label: "Compte",
     href: "/account",
     icon: Wallet,
-    section: "system",
+    section: "admin",
     question: "Quel compte est branché, sous quelles règles",
   },
   {
     label: "Système",
     href: "/system",
     icon: MonitorCog,
-    section: "system",
+    section: "admin",
     question: "Le système peut-il trader, et sinon qu'est-ce qui bloque",
   },
 ];
@@ -73,15 +80,32 @@ export const SETTINGS_ITEM: NavItem = {
   label: "Réglages",
   href: "/settings",
   icon: Settings,
-  section: "system",
+  section: "admin",
   question: "Comment chaque compte est configuré et branché",
 };
 
-export const SECTION_LABELS: Record<NavItem["section"], string> = {
+export const SECTION_LABELS: Record<NavSection, string> = {
+  center: "Centre",
   operate: "Opérer",
-  analyze: "Analyser",
-  system: "Système",
+  research: "Rechercher",
+  build: "Construire",
+  admin: "Administrer",
 };
+
+/** The workspaces in their order, each with its question (18 §2.1). */
+export const WORKSPACES: { section: Exclude<NavSection, "center">; question: string }[] = [
+  { section: "operate", question: "Qu'est-ce qui tourne sur un compte, et dans quelles limites" },
+  { section: "research", question: "Qu'a-t-on mesuré, et que vaut la mesure" },
+  { section: "build", question: "Avec quoi travaille-t-on" },
+  { section: "admin", question: "Qu'est-ce qui est branché, et qui peut faire quoi" },
+];
+
+/** The sidebar's blocks: the center first, then each workspace that has at least one screen — never an empty heading. */
+export function navSections(items: NavItem[] = NAV_ITEMS): { section: NavSection; items: NavItem[] }[] {
+  const center = items.filter((item) => item.section === "center");
+  const blocks = WORKSPACES.map(({ section }) => ({ section, items: items.filter((item) => item.section === section) }));
+  return [{ section: "center" as NavSection, items: center }, ...blocks].filter((block) => block.items.length > 0);
+}
 
 export function isNavItemActive(pathname: string, item: NavItem): boolean {
   return item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);

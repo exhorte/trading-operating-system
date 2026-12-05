@@ -22,7 +22,7 @@ from trading_os.platform.strategies.lifecycle import (
     check_requested,
     check_transition,
 )
-from trading_os.platform.strategies.models import VersionStatus as S
+from trading_os.platform.strategies.models import StrategyVersionStatus as S
 from trading_os.platform.strategies.registry import builtin_folders, complete_params, license_status
 
 STRATEGIES = Path(__file__).resolve().parents[3] / "strategies"

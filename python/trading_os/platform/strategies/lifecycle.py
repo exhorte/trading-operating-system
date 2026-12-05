@@ -23,11 +23,11 @@ from __future__ import annotations
 
 from trading_os.governance.capabilities import Capability
 from trading_os.governance.principals import Principal, require
-from trading_os.platform.strategies.models import ActorKind, VersionStatus
+from trading_os.platform.strategies.models import ActorKind, StrategyVersionStatus
 from trading_os.shared.errors import Forbidden, IllegalTransition
 
-S = VersionStatus
-FORWARD: tuple[VersionStatus, ...] = (S.DRAFT, S.INSPECTED, S.BACKTESTED, S.VALIDATED, S.APPROVED, S.DEPLOYED)
+S = StrategyVersionStatus
+FORWARD: tuple[StrategyVersionStatus, ...] = (S.DRAFT, S.INSPECTED, S.BACKTESTED, S.VALIDATED, S.APPROVED, S.DEPLOYED)
 GESTURE_STATUSES = frozenset({S.APPROVED})
 
 
@@ -47,7 +47,7 @@ def actor_kind(principal: Principal) -> ActorKind:
     return "system" if principal.kind == "service" else principal.kind
 
 
-def check_transition(current: VersionStatus, new: VersionStatus) -> None:
+def check_transition(current: StrategyVersionStatus, new: StrategyVersionStatus) -> None:
     if current is S.RETIRED:
         raise StatusTransitionRefused("a RETIRED version stays retired: register a new version instead")
     if new is S.RETIRED:
@@ -61,7 +61,7 @@ def check_transition(current: VersionStatus, new: VersionStatus) -> None:
         )
 
 
-def check_requested(principal: Principal, new: VersionStatus) -> None:
+def check_requested(principal: Principal, new: StrategyVersionStatus) -> None:
     """A status asked for through the API: who may ask for it (the transition is checked separately)."""
     if new is S.APPROVED:
         require(principal, Capability.STRATEGY_APPROVE)

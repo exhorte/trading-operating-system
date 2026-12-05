@@ -16,9 +16,9 @@ from trading_os.platform.strategies.models import (
     Strategy,
     StrategyConfig,
     StrategySummary,
+    StrategyVersionStatus,
     StrategyVersionSummary,
     StrategyVersionView,
-    VersionStatus,
 )
 
 Conn = AsyncConnection[DictRow]
@@ -95,7 +95,7 @@ class StrategyRepository:
 
     @staticmethod
     async def insert_status(
-        conn: Conn, version_id: str, status: VersionStatus, actor_kind: str, actor: str, note: str
+        conn: Conn, version_id: str, status: StrategyVersionStatus, actor_kind: str, actor: str, note: str
     ) -> None:
         await conn.execute(
             "INSERT INTO research.strategy_version_status (version_id, status, actor_kind, actor, note)"
@@ -104,7 +104,7 @@ class StrategyRepository:
         )
 
     @staticmethod
-    async def current_status(conn: Conn, version_id: str, *, lock: bool = False) -> VersionStatus | None:
+    async def current_status(conn: Conn, version_id: str, *, lock: bool = False) -> StrategyVersionStatus | None:
         if lock:  # the history of one version is appended one writer at a time
             await conn.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended('research.strategy_version:' || %s, 0))", (version_id,)
@@ -113,7 +113,7 @@ class StrategyRepository:
             "SELECT status FROM research.strategy_version_current WHERE version_id = %s", (version_id,)
         )
         row = await cursor.fetchone()
-        return None if row is None else VersionStatus(row["status"])
+        return None if row is None else StrategyVersionStatus(row["status"])
 
     @staticmethod
     async def insert_config(conn: Conn, values: dict[str, Any]) -> None:

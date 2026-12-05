@@ -6,6 +6,16 @@ dans `git log`. Voir ADR 0008 pour ce que ce fichier est et n'est pas.
 
 ---
 
+## 2026-12-05 (**lot H0 : le socle du cockpit**)
+
+- Branche poussée (`674cdfc..45cc02f`, E1 en ligne). `npm ci` dans le worktree ; lightweight-charts 5.3.0 et ECharts 6.1.0 épinglés ; jsdom et Testing Library en dépendances de test.
+- Navigation en quatre espaces et un centre (18 §2.1) avec les seuls écrans existants ; graphiques (mention TradingView visible, couleurs par jetons), badges (environnement et autorisation toujours ensemble), `DataTable` + `useCursorList`, `useJob`.
+- Geste renforcé dans le cockpit : `lib/gestures` (empreinte des octets exacts envoyés, en-tête `X-TradingOS-Gesture`) et `gesture-dialog` ; branché sur le formulaire des règles du compte, que le cœur refusait depuis C6.
+- Trouvé en route : D1 avait donné deux modèles `VersionStatus` ; les types générés renommaient celui des comptes et `tsc` cassait. Celui des stratégies s'appelle `StrategyVersionStatus` ; un test refuse désormais un type nommé d'après son module.
+- Vérifié : `tsc`, `eslint`, vitest 264, `next build`. Non vérifié dans un navigateur contre le vrai cœur.
+
+---
+
 ## 2026-12-04 (**lot E1 : le Data Center, sans MetaTrader**)
 
 - `platform/data/` : connecteurs `synthetic` (marche aléatoire à graine, seulement marché ouvert), `csv` (dont l'export MT5) et `parquet` ; normalisation UTC ; contrôle qualité au fil de l'eau (`fail` ⇒ pas de jeu) ; calendrier New York (rollover 17 h, week-end) ; catalogue Parquet par jour + manifeste et empreinte, fichiers en lecture seule, quota disque (`research_catalog_quota_gb`).

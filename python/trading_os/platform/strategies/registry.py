@@ -39,9 +39,9 @@ from trading_os.platform.strategies.models import (
     StrategyConfig,
     StrategyDetail,
     StrategySummary,
+    StrategyVersionStatus,
     StrategyVersionSummary,
     StrategyVersionView,
-    VersionStatus,
 )
 from trading_os.platform.strategies.repository import StrategyRepository
 from trading_os.shared.errors import Conflict, NotFound, ValidationFailed
@@ -191,7 +191,7 @@ class StrategyRegistry:
                         "artifact_path": snapshot.ref.rel_path,
                     },
                 )  # fmt: skip
-                await self.repo.insert_status(conn, version_id, VersionStatus.DRAFT, kind, principal.id, note)
+                await self.repo.insert_status(conn, version_id, StrategyVersionStatus.DRAFT, kind, principal.id, note)
         return Registered(strategy_id=strategy_id, version=await self._summary(version_id), created=created)
 
     async def _summary(self, version_id: str) -> StrategyVersionSummary:
@@ -200,7 +200,7 @@ class StrategyRegistry:
 
     # ------------------------------------------------------------------------------------------ reads
     async def strategies(
-        self, *, origin: str | None = None, framework: str | None = None, status: VersionStatus | None = None
+        self, *, origin: str | None = None, framework: str | None = None, status: StrategyVersionStatus | None = None
     ) -> list[StrategySummary]:
         return [
             s
@@ -230,7 +230,7 @@ class StrategyRegistry:
         self, principal: Principal, version_id: str, params: Mapping[str, Any], label: str = ""
     ) -> tuple[StrategyConfig, bool]:
         version = await self.version(version_id)
-        if version.status is VersionStatus.RETIRED:
+        if version.status is StrategyVersionStatus.RETIRED:
             raise VersionRetired(f"{version_id} is RETIRED: a configuration is added to a living version")
         complete = complete_params(version.param_schema, params)
         errors = sorted(Draft202012Validator(version.param_schema).iter_errors(complete), key=lambda e: list(e.path))
@@ -268,7 +268,7 @@ class StrategyRegistry:
         self,
         principal: Principal,
         version_id: str,
-        status: VersionStatus,
+        status: StrategyVersionStatus,
         note: str = "",
         *,
         gesture: Callable[[], Awaitable[str]] | None = None,
@@ -285,7 +285,7 @@ class StrategyRegistry:
         return await self._append(principal, version_id, status, note)
 
     async def record_status(
-        self, principal: Principal, version_id: str, status: VersionStatus, note: str = ""
+        self, principal: Principal, version_id: str, status: StrategyVersionStatus, note: str = ""
     ) -> StrategyVersionView:
         """A status recorded by the service that produced its evidence (the inspector, the research worker, the deployment
         service). Not reachable through the API, and never an agent's."""
@@ -294,7 +294,7 @@ class StrategyRegistry:
         return await self._append(principal, version_id, status, note)
 
     async def _append(
-        self, principal: Principal, version_id: str, status: VersionStatus, note: str
+        self, principal: Principal, version_id: str, status: StrategyVersionStatus, note: str
     ) -> StrategyVersionView:
         async with self.repo.db.transaction() as conn:
             current = await self.repo.current_status(conn, version_id, lock=True)

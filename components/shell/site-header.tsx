@@ -30,8 +30,12 @@ export function SiteHeader() {
         <div className="hidden min-w-0 flex-1 items-center lg:flex">
           {entry && (
             <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-              <span>{SECTION_LABELS[entry.section]}</span>
-              <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+              {entry.section !== "center" && (
+                <>
+                  <span>{SECTION_LABELS[entry.section]}</span>
+                  <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+                </>
+              )}
               <span className="min-w-0 truncate text-foreground">{entry.label}</span>
             </p>
           )}

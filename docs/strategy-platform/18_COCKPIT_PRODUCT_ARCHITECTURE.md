@@ -530,6 +530,8 @@ Chaque lot du cockpit suit le lot d'API dont il dépend (21). Un écran n'entre 
 | **H5** Opérer | 3.9, 3.10, 3.11, 3.13 ; redirections `/risk`, `/journal` | G1, G2, G3, K1 (`/accounts/{id}/halt`, `/resume`) | déploiement `PAPER` créé, démarré, suspendu, arrêté ; autorisation `DEMO` accordée avec geste et révoquée ; badges env + autorisation partout ; conflit de portefeuille visible (scénario simulé) |
 | **H6** Administrer + agents | 3.14, 3.15, 3.16, 3.17, 3.18 ; redirections `/account`, `/settings`, `/system` ; 308 partout | F3, C6, J1 (santé étendue) | tâche d'agent `awaiting_human` traitée depuis l'interface ; jeton émis (affiché une fois) et révoqué ; révocation d'urgence ; fil d'audit d'un trade simulé complet |
 
+**État au lot H0 (2026-12-05)** — socle fait. Écarts assumés : le cœur n'a pas encore d'événements `job.*` ni de `GET /jobs/{jobId}` générique, donc `useJob` lit la route propre au type de travail (un import : `data_get_import`) toutes les 2 s ; aucune liste du cœur n'est encore paginée par curseur, `useCursorList` prend une fonction de lecture de page ; parmi les graphiques, seuls `candles-chart`, `equity-chart`, `tradingview-attribution` et `echarts-core` existent (les autres viennent avec leurs écrans, H3 et H4) ; `token-reveal`, `params-form` et `schema-to-fields` viennent avec H1 et H6. Le dialogue de geste est branché sur le formulaire des règles du compte, refusé par le cœur depuis C6 faute de geste.
+
 ### 9.1 Tests
 - **vitest sur `lib/`** (environnement `node`, comme aujourd'hui) pour tout ce qui est pur : modèles de vue, formatage, `schema-to-fields`,
   `use-cursor-list` (logique), `use-job` (machine d'états), calcul de `payloadSha256`, réducteur du magasin étendu aux nouveaux

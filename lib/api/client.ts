@@ -66,12 +66,25 @@ type BodyArgs<K extends OperationId> = [Operations[K]["body"]] extends [undefine
     ? { body?: Operations[K]["body"] }
     : { body: Operations[K]["body"] };
 
-export type CallArgs<K extends OperationId> = PathArgs<K> & QueryArgs<K> & BodyArgs<K> & { signal?: AbortSignal };
+export type CallArgs<K extends OperationId> = PathArgs<K> &
+  QueryArgs<K> &
+  BodyArgs<K> & {
+    signal?: AbortSignal;
+    /** A strengthened gesture's proof (`ges_…`), sent as `X-TradingOS-Gesture` — see `lib/gestures/gesture.ts`. */
+    gesture?: string;
+  };
+
+export const GESTURE_HEADER = "X-TradingOS-Gesture";
 
 /** The arguments are optional exactly when the operation needs none: forgetting a path parameter does not compile. */
 type ArgsTuple<K extends OperationId> = Record<never, never> extends CallArgs<K> ? [args?: CallArgs<K>] : [args: CallArgs<K>];
 
 export type Response<K extends OperationId> = Operations[K]["response"];
+
+/** The exact text a body is sent as — a strengthened gesture fingerprints this very string (`lib/gestures/gesture.ts`). */
+export function serializeBody(body: unknown): string {
+  return body === undefined ? "" : JSON.stringify(body);
+}
 
 // ----------------------------------------------------------------------------------------------------- the URL
 
@@ -168,6 +181,7 @@ export function createClient(deps: ClientDeps = {}) {
       query?: Record<string, unknown>;
       body?: unknown;
       signal?: AbortSignal;
+      gesture?: string;
     };
     const base = deps.baseUrl ?? coreBaseUrl();
     const doFetch = deps.fetchImpl ?? fetch;
@@ -177,10 +191,13 @@ export function createClient(deps: ClientDeps = {}) {
     async function attempt(fresh: boolean): Promise<globalThis.Response> {
       const token = await getToken(fresh);
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+      if (args.gesture !== undefined) {
+        headers[GESTURE_HEADER] = args.gesture;
+      }
       let body: string | undefined;
       if (args.body !== undefined) {
         headers["Content-Type"] = "application/json";
-        body = JSON.stringify(args.body);
+        body = serializeBody(args.body); // the very bytes a gesture's fingerprint was made of
       }
       try {
         return await doFetch(url, {

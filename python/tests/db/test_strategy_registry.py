@@ -20,7 +20,7 @@ from trading_os.infrastructure.database.pool import Database, acting_as
 from trading_os.infrastructure.storage.artifacts import ArtifactStore
 from trading_os.platform.strategies.artifacts import snapshot_folder, stored_strategy
 from trading_os.platform.strategies.lifecycle import StatusNotByRequest, StatusTransitionRefused
-from trading_os.platform.strategies.models import VersionStatus as S
+from trading_os.platform.strategies.models import StrategyVersionStatus as S
 from trading_os.platform.strategies.registry import (
     REGISTRAR,
     GestureNeeded,

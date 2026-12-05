@@ -9,7 +9,9 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["lib/**/*.test.ts"],
+    // Pure logic in `lib/` and `components/**/*.test.ts` runs under node; the few critical components (18 §9.1: the gesture dialog,
+    // the badges, the data table) are rendered under jsdom, chosen by each file's `// @vitest-environment jsdom`, never as a general rendering suite.
+    include: ["lib/**/*.test.ts", "components/**/*.test.ts", "components/**/*.test.tsx"],
     environment: "node",
   },
 });

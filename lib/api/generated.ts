@@ -1599,7 +1599,7 @@ export interface RuleVersionView {
   deferralReasons: GuardReason[];
   cancelledAt: string | null;
   dayStartedSince: boolean;
-  status: tradingosdomainaccountsrulesledgerVersionStatus;
+  status: VersionStatus;
   cancellable: boolean;
 }
 export interface RulesOverview {
@@ -1716,7 +1716,7 @@ export interface StartupStatus {
   authorizeBlockers: string[];
 }
 export interface StatusEntry {
-  status: tradingosplatformstrategiesmodelsVersionStatus;
+  status: StrategyVersionStatus;
   actorKind: "human" | "agent" | "system";
   actor: string;
   note?: string;
@@ -1775,6 +1775,7 @@ export interface StrategySummary {
   createdAt: string;
   latestVersion: StrategyVersionSummary | null;
 }
+export type StrategyVersionStatus = "DRAFT" | "INSPECTED" | "BACKTESTED" | "VALIDATED" | "APPROVED" | "DEPLOYED" | "RETIRED";
 export interface StrategyVersionSummary {
   versionId: string;
   strategyId: string;
@@ -1787,7 +1788,7 @@ export interface StrategyVersionSummary {
   artifactPath: string;
   createdAt: string;
   /** the current status: the latest row of the version's history */
-  status: tradingosplatformstrategiesmodelsVersionStatus;
+  status: StrategyVersionStatus;
 }
 export interface StrategyVersionView {
   versionId: string;
@@ -1801,7 +1802,7 @@ export interface StrategyVersionView {
   artifactPath: string;
   createdAt: string;
   /** the current status: the latest row of the version's history */
-  status: tradingosplatformstrategiesmodelsVersionStatus;
+  status: StrategyVersionStatus;
   manifest: Record<string, unknown>;
   paramSchema: Record<string, unknown>;
   /** oldest first */
@@ -2014,9 +2015,9 @@ export interface VersionCreateRequest {
   /** what changed, recorded with the DRAFT status */
   changes?: string;
 }
-export type VersionStatusInput = "DRAFT" | "INSPECTED" | "BACKTESTED" | "VALIDATED" | "APPROVED" | "DEPLOYED" | "RETIRED";
+export type VersionStatus = "in_effect" | "pending" | "superseded" | "cancelled";
 export interface VersionStatusRequest {
-  status: VersionStatusInput;
+  status: StrategyVersionStatus;
   reason?: string;
 }
 export interface Violation {
@@ -2049,8 +2050,6 @@ export interface WhyNoTrade {
   evaluations: EvaluationLine[];
   evaluatedAt: string;
 }
-export type tradingosdomainaccountsrulesledgerVersionStatus = "in_effect" | "pending" | "superseded" | "cancelled";
-export type tradingosplatformstrategiesmodelsVersionStatus = "DRAFT" | "INSPECTED" | "BACKTESTED" | "VALIDATED" | "APPROVED" | "DEPLOYED" | "RETIRED";
 export type DrawdownPolicy = DrawdownPolicyOutput;
 export type DynamicRiskPolicy = DynamicRiskPolicyOutput;
 export type ExecutionLimits = ExecutionLimitsOutput;
@@ -2692,7 +2691,7 @@ export interface Operations {
     method: "GET";
     path: "/api/strategies";
     pathParams: Record<string, never>;
-    query: { origin?: string | null; framework?: string | null; status?: VersionStatusInput | null; };
+    query: { origin?: string | null; framework?: string | null; status?: StrategyVersionStatus | null; };
     body: undefined;
     response: StrategySummary[];
   };

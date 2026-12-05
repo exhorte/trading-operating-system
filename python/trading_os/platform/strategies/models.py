@@ -14,7 +14,7 @@ OriginKind = Literal["builtin", "zip", "file", "git", "agent"]
 LicenseStatus = Literal["permissive", "copyleft", "declared_by_user", "unknown", "incompatible"]
 
 
-class VersionStatus(StrEnum):
+class StrategyVersionStatus(StrEnum):
     DRAFT = "DRAFT"
     INSPECTED = "INSPECTED"
     BACKTESTED = "BACKTESTED"
@@ -29,7 +29,7 @@ class _Model(BaseModel):
 
 
 class StatusEntry(_Model):
-    status: VersionStatus
+    status: StrategyVersionStatus
     actor_kind: ActorKind
     actor: str
     note: str = ""
@@ -47,7 +47,7 @@ class StrategyVersionSummary(_Model):
     dependencies_sha256: str
     artifact_path: str
     created_at: datetime
-    status: VersionStatus = Field(description="the current status: the latest row of the version's history")
+    status: StrategyVersionStatus = Field(description="the current status: the latest row of the version's history")
 
 
 class StrategyVersionView(StrategyVersionSummary):

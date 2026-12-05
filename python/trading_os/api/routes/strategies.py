@@ -21,9 +21,9 @@ from trading_os.platform.strategies.models import (
     StrategyConfig,
     StrategyDetail,
     StrategySummary,
+    StrategyVersionStatus,
     StrategyVersionSummary,
     StrategyVersionView,
-    VersionStatus,
 )
 from trading_os.platform.strategies.registry import StrategyRegistry
 
@@ -46,7 +46,7 @@ class ConfigCreateRequest(_Request):
 
 
 class VersionStatusRequest(_Request):
-    status: VersionStatus
+    status: StrategyVersionStatus
     reason: str = Field(default="", max_length=500)
 
 
@@ -67,7 +67,9 @@ async def list_strategies(
     registry: Registry,
     origin: Annotated[str | None, Query()] = None,
     framework: Annotated[str | None, Query()] = None,
-    status: Annotated[VersionStatus | None, Query(description="the current status of the latest version")] = None,
+    status: Annotated[
+        StrategyVersionStatus | None, Query(description="the current status of the latest version")
+    ] = None,
 ) -> list[StrategySummary]:
     return await registry.strategies(origin=origin, framework=framework, status=status)
 

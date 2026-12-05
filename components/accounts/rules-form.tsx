@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { Account, RulesOverview } from "@/lib/api/generated";
 import { call } from "@/lib/api/client";
+import { sendWithGesture } from "@/lib/gestures/gesture";
+import { GestureDialog } from "@/components/governance/gesture-dialog";
 import { describeApplication } from "@/lib/accounts/guard-text";
 import {
   applyDraft,
@@ -106,6 +108,8 @@ export function RulesForm({
   const [draft, setDraft] = useState<Draft>(() => draftOf(target));
   const [confirmed, setConfirmed] = useState(target.riskProfile.configured);
   const [state, setState] = useState<SubmitState>({ status: "idle" });
+  /** The rules about to be sent, while the gesture dialog is open (ADR 0052: the account's rules need the passphrase). */
+  const [asked, setAsked] = useState<ReturnType<typeof withConfigured> | null>(null);
 
   const fields = useMemo(() => editableFields(target), [target]);
   const applied = useMemo(() => applyDraft(target, draft), [target, draft]);
@@ -125,25 +129,38 @@ export function RulesForm({
     onNotice(null);
   }
 
-  async function save() {
+  function save() {
     if (applied.rules === null || unchanged) {
       return;
     }
-    const rules = withConfigured(applied.rules, confirmed);
-    setState({ status: "saving" });
     onNotice(null);
+    setState({ status: "idle" });
+    setAsked(withConfigured(applied.rules, confirmed)); // the dialog shows the act, then sends exactly this body
+  }
+
+  /** Run by the gesture dialog: a refusal (of the gesture or of the rules) stays in the dialog, with the core's code. */
+  async function send(passphrase: string) {
+    if (asked === null) {
+      return;
+    }
+    setState({ status: "saving" });
     try {
-      const version = await call("accounts_request_rules", { path: { account_id: account.id }, body: rules });
+      const version = await sendWithGesture(
+        call,
+        "accounts_request_rules",
+        { path: { account_id: account.id }, body: asked },
+        passphrase,
+      );
       setState({ status: "idle" });
       onNotice({
         accountId: account.id,
         deferred: version.deferred,
         message: `Enregistré — ${describeApplication(version)}`,
       });
+      onChanged();
     } catch (error) {
       setState({ status: "failed", message: failureOf(error).message });
-    } finally {
-      onChanged();
+      throw error;
     }
   }
 
@@ -179,7 +196,7 @@ export function RulesForm({
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault();
-          void save();
+          save();
         }}
       >
         {SECTION_ORDER.map((section) => {
@@ -282,6 +299,23 @@ export function RulesForm({
         )}
         {state.status === "failed" && <p className="text-sm text-destructive">{state.message}</p>}
       </form>
+
+      <GestureDialog
+        open={asked !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAsked(null);
+            setState((previous) => (previous.status === "saving" ? { status: "idle" } : previous));
+          }
+        }}
+        title={`Nouvelles limites · ${account.name}`}
+        act={[
+          `Opération : enregistrer les règles du compte ${account.name} (${account.id})`,
+          ...(asked === null ? [] : describeChange(target, asked)),
+        ]}
+        confirmLabel="Enregistrer avec la phrase"
+        run={send}
+      />
     </Panel>
   );
 }

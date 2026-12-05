@@ -45,7 +45,7 @@ non validé en exploitation · **PI** partiel · **NI** non implémenté · **DO
 | E7 | README produit : badges 3 866 tests, 45 ADR | 4 000 tests, 50 ADR | sans effet ; mis à jour au lot J1 |
 | E8 | 09 §11.1 : « le serveur MCP » parmi ce qui est gardé | le serveur MCP lit **directement la base** (importe `services` et `infrastructure.database`) ; il est en lecture seule, 6 outils | incompatible avec « un agent n'agit que par l'API » (19 §5.2) : à refaire au-dessus de l'API (lot F3) |
 | E9 | ADR 0045 : `.env` `STRATEGY_S01_SYMBOLS=XAUUSD` | défaut du code : `("EURUSD",)` (`domain/strategy/s01/config.py`) | sans effet en exploitation (le `.env` prime) ; à aligner au portage de S01 (lot D4) |
-| E10 | `components.json` (cockpit) : alias `@/lib/utils`, `@/hooks` | aucun des deux n'existe ; `cn` vient du paquet npm `cn` | à corriger au lot H0 avant d'ajouter des composants shadcn |
+| E10 | `components.json` (cockpit) : alias `@/lib/utils`, `@/hooks` | aucun des deux n'existe ; `cn` vient du paquet npm `cn` | **corrigé au lot H0 (2026-12-05)** : `lib/utils.ts` réexporte `cn`, `hooks` → `@/lib/hooks` |
 | E11 | Documents du noyau : « domaine pur, sans cycle » | `domain/` n'importe bien ni l'infrastructure ni les services, **mais** a des cycles internes : `accounts ↔ autonomy`, `accounts ↔ providers`, `execution ↔ positions`, `risk → positions → execution → risk` ; hors domaine : `services ↔ runtime`, `app ↔ runtime`, `app ↔ api` | pas bloquant ; l'ADR 0044 (retrait des modes) en casse un ; les autres sont traités par lots (20 §6), sans grand déménagement |
 | E12 | `shared/` « sans règle métier » | `shared/ea_readiness.py` (14 conditions) et `shared/agent_compat.py` portent des règles | à déplacer dans `domain/` (lot J1, sans urgence) |
 
